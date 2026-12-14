@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tensors and shapes</title>
+<meta name="claude:search" content="An interactive primer on PyTorch tensors for a deep-learning course: what a tensor and its shape are, dtypes, creating and indexing tensors, view versus reshape and memory strides, transpose and permute through a multi-head attention shape tracer, broadcasting and matmul checkers, reductions with dim and keepdim, and three drill generators. Teal and white pages with live grids, sliders and step buttons.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+input[type=text]{font:16px var(--mono);min-height:44px;padding:0 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;max-width:16em}
+input[type=text].short{max-width:7em}
+.mg{display:grid;gap:3px;margin:.5em 0;width:max-content;max-width:100%}
+.mg span,.mg button.c{height:36px;min-width:36px;padding:0 4px;border-radius:5px;display:grid;place-items:center;background:var(--card);font:600 14px var(--mono);color:var(--ink);border:0}
+.mg button.c{min-height:44px;cursor:pointer}
+.mg .sel{background:var(--teal);color:var(--bg)}
+.mg .hit{background:var(--coral);color:#fff}
+.mg .g0{background:var(--tealbg);color:var(--teal)}
+.mg .g1{background:var(--coralbg);color:var(--coral)}
+.mg .g2{background:var(--card);color:var(--ink);border:1.5px solid var(--ink)}
+.mg .ghost{background:transparent;border:1.5px dashed var(--rule);color:var(--mute)}
+.mg .new{background:var(--tealbg);color:var(--teal)}
+.flow{list-style:none;display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:.8em 0;counter-reset:f;max-width:none}
+.flow li{flex:1 1 150px;background:var(--card);border-radius:10px;padding:10px 12px 10px 40px;position:relative;font-size:14.5px;counter-increment:f;margin:0}
+.flow li::before{content:counter(f);position:absolute;left:10px;top:10px;width:22px;height:22px;border-radius:50%;background:var(--teal);color:var(--bg);font:700 12px/22px Inter,sans-serif;text-align:center}
+.flow li code{display:block;margin-top:2px}
+.flow li:not(:last-child)::after{content:"\2192";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:16px;z-index:1;background:var(--bg);border-radius:50%;line-height:1;width:12px;text-align:center}
+@media(max-width:600px){.flow li:not(:last-child)::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-14px;transform:translateX(-50%)}}
+.shp{font:600 15px var(--mono)}
+.err{color:var(--coral);font-weight:600}
+.strip{display:flex;gap:2px;margin:.6em 0;overflow-x:auto;padding-bottom:4px}
+.strip div{flex:0 0 46px;text-align:center;background:var(--card);border-radius:5px;padding:4px 0}
+.strip div b{display:block;font:600 15px var(--mono)}
+.strip div small{display:block;font:12px var(--mono);color:var(--teal);min-height:1.4em}
+.mono{font-family:var(--mono)}
+.steps{list-style:none;padding:0;margin:.4em 0;max-width:none;display:grid;gap:6px}
+.steps li{background:var(--card);border-radius:8px;padding:8px 12px;margin:0;border-left:4px solid var(--rule)}
+.steps li.act{border-left-color:var(--teal);background:var(--tealbg)}
+.steps li code{display:block;font-size:13.5px}
+.steps li .shp{display:block}
+.steps li .nt{font-size:14px;color:var(--mute);margin-top:2px}
+.cell-out{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:flex-start}
+.tbl-b{font:600 14px var(--mono);border-collapse:collapse;margin:.4em 0}
+.tbl-b td,.tbl-b th{border:0;padding:4px 8px;text-align:center;min-width:44px}
+.tbl-b th{color:var(--mute);font:600 12px Inter,sans-serif;text-align:right}
+.tbl-b .same{background:var(--tealbg);color:var(--teal)}
+.tbl-b .stretch{background:var(--coralbg);color:var(--coral)}
+.tbl-b .pad{color:var(--mute)}
+.tbl-b .fail{background:var(--coral);color:#fff}
+.tbl-b .res{border-top:2px solid var(--ink)}
+.solution{background:var(--card);border-radius:10px;padding:10px 14px;margin:.6em 0;font-size:15px}
+.solution ol{margin:.3em 0}
+.solution code{display:inline}
+.pre-w{white-space:pre-wrap}
+[hidden]{display:none!important}
+.fb{min-height:2.6em;font-size:15px;margin:.4em 0}
+.mg .hd{background:transparent;color:var(--mute);font-weight:400;font-size:12px}
+#dQ button{font:600 13px var(--mono);text-align:left;border-radius:10px;height:auto;padding:6px 12px}
+.q-code{font:14.5px/1.5 var(--mono);background:var(--card);border-radius:8px;padding:10px 14px;white-space:pre;overflow-x:auto;margin:.4em 0}
+svg .box{fill:var(--card);stroke:var(--ink);stroke-width:1.2}
+svg .bx2{fill:var(--tealbg);stroke:var(--teal);stroke-width:1.5}
+svg .bx3{fill:var(--coralbg);stroke:var(--coral);stroke-width:1.5}
+svg text.sm{font-size:11.5px}
+.hero .read div{color:#cfe5e3}.hero .read b{color:#fff}
+.hero .note{color:#cfe5e3}
+.hero .loop li{cursor:pointer}
+.hero .loop li:focus-visible{outline:3px solid #fff}
+.hero .row{margin:.5em 0}
+.hero .hcell{cursor:pointer}
+</style>
+</head>
+<body>
+<section class="band hero" id="top"><div class="in">
+<h1>Tensors and shapes</h1>
+<p class="why"><b>Why this page:</b> every program in this course (the MLP, the ConvNet, attention) moves tensors around. Most bugs are a wrong shape. Learn to read and predict shapes and the code writes itself. Two words used throughout: <b>numel</b> is how many numbers the tensor holds, and <b>memory order</b> is the order those numbers sit in one long row in memory (last axis fastest, like reading a page left to right, then top to bottom).</p>
+<div class="hgrid">
+<div>
+<div class="row" role="group" aria-label="Rank">
+<button type="button" data-rank="0">Scalar</button><button type="button" data-rank="1">Vector</button><button type="button" data-rank="2">Matrix</button><button type="button" data-rank="3" class="on">3D block</button>
+</div>
+<label class="sl" id="hl0">Axis 0 size<input type="range" id="hD0" min="1" max="5" value="2"><output id="hD0o">2</output></label>
+<label class="sl" id="hl1">Axis 1 size<input type="range" id="hD1" min="1" max="5" value="3"><output id="hD1o">3</output></label>
+<label class="sl" id="hl2">Axis 2 size<input type="range" id="hD2" min="1" max="6" value="4"><output id="hD2o">4</output></label>
+<svg class="ch" id="hSvg" role="img" aria-label="A grid of numbered cells showing the tensor"></svg>
+<div class="read"><div>shape<b id="hShape">(2, 3, 4)</b></div><div>rank<b id="hRank">3</b></div><div>numel<b id="hNumel">24</b></div></div>
+<p class="note" id="hPick">Click a cell. Each cell shows its position in memory order (0 to numel minus 1).</p>
+</div>
+<ol class="loop" id="hLoop">
+<li data-r="0" tabindex="0"><b>Scalar: one number, shape ()</b><span>Bus 12 is 7 min late. torch.tensor(7.)</span></li>
+<li data-r="1" tabindex="0"><b>Vector: a list, shape (5,)</b><span>Bus 12 at each of its 5 stops.</span></li>
+<li data-r="2" tabindex="0"><b>Matrix: rows and columns, shape (3, 5)</b><span>3 buses by 5 stops.</span></li>
+<li data-r="3" tabindex="0" class="act"><b>3D block, shape (2, 3, 4)</b><span>2 days by 3 buses by 4 stops. One index per axis: x[1, 2, 3].</span></li>
+</ol>
+</div>
+<p class="note" style="margin-top:12px">Teaching numbers, not course data.</p>
+</div></section>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#what">What a tensor is</a><a href="#dtype">dtype</a><a href="#create">Creating</a><a href="#slice">Slicing</a><a href="#fancy">Index arrays and masks</a><a href="#onehot">One-hot</a><a href="#reshape">view, reshape, memory</a><a href="#permute">Transpose and permute</a><a href="#bcast">Broadcasting</a><a href="#matmul">Matrix multiply</a><a href="#reduce">Reductions</a><a href="#debug">Debugging</a><a href="#drills">Drills</a><a href="#try">Homework</a>
+</nav>
+
+<!-- WHAT -->
+<section class="band" id="what"><div class="in">
+<h2>A tensor is a grid of numbers with a shape</h2>
+<p class="why"><b>Use case:</b> the transit app stores how late each bus is. One number per bus per stop per day. A tensor is the container, and its <b>shape</b> says how many numbers sit along each direction.</p>
+<div class="two">
+<div>
+<h3>On-ramp: from one number to a block</h3>
+<table class="stack"><thead><tr><th>Name</th><th>Bus example</th><th>Python</th><th>shape</th><th class="n">rank</th></tr></thead><tbody>
+<tr><td data-l="Name">scalar</td><td data-l="Bus example">lateness of bus 12 now</td><td data-l="Python"><code>7.0</code></td><td data-l="shape"><code>()</code></td><td class="n" data-l="rank">0</td></tr>
+<tr><td data-l="Name">vector</td><td data-l="Bus example">bus 12 at 5 stops</td><td data-l="Python"><code>[7, 3, 0, 2, 5]</code></td><td data-l="shape"><code>(5,)</code></td><td class="n" data-l="rank">1</td></tr>
+<tr><td data-l="Name">matrix</td><td data-l="Bus example">3 buses by 5 stops</td><td data-l="Python"><code>[[...], [...], [...]]</code></td><td data-l="shape"><code>(3, 5)</code></td><td class="n" data-l="rank">2</td></tr>
+<tr><td data-l="Name">3D tensor</td><td data-l="Bus example">7 days by 3 buses by 5 stops</td><td data-l="Python">lists of lists of lists</td><td data-l="shape"><code>(7, 3, 5)</code></td><td class="n" data-l="rank">3</td></tr>
+</tbody></table>
+<code class="eq">shape  = how many entries along each axis, outermost first
+rank   = how many axes = len(shape)      (a.dim() or a.ndim)
+numel  = product of the shape            (a.numel())</code>
+<p><b>Reading a shape from nested lists:</b> count the nesting from the outside. <code>[[1, 2, 3], [4, 5, 6]]</code>: the outer list has 2 items, each inner list has 3. Shape <code>(2, 3)</code>, rank 2, numel 6.</p>
+<h3>Worked example: shape (3, 5, 7)</h3>
+<ol>
+<li>Rank = 3 axes.</li>
+<li>numel = 3 × 5 × 7 = 105.</li>
+<li>Valid indices run 0..2, 0..4, 0..6, so the last entry is <code>x[2, 4, 6]</code>.</li>
+<li>Its position in memory order: 2 × (5·7) + 4 × 7 + 6 = 70 + 28 + 6 = 104, the last of 105 (positions start at 0).</li>
+</ol>
+<div class="diff"><h4>Looks alike: rank of a tensor vs rank of a matrix</h4><p>Tensor rank here is the number of axes. In linear algebra, matrix rank is the number of independent rows. Test: if the question asks about <code>.dim()</code> or <code>len(shape)</code>, it is axes.</p></div>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Real batches (add one leading axis B)</h3>
+<svg class="ch" viewBox="0 0 380 210" role="img" aria-label="Two diagrams: a batch of B images with C channels, height H, width W; a batch of B sentences with T tokens of d numbers">
+<g>
+<rect class="box" x="30" y="22" width="70" height="55"/><rect class="box" x="22" y="30" width="70" height="55"/><rect class="bx2" x="14" y="38" width="70" height="55"/>
+<text class="lab" x="14" y="16">Images (B, C, H, W)</text>
+<text class="sm" x="14" y="108">B = how many photos</text>
+<text class="sm" x="14" y="122">C = 3 colour planes</text>
+<text class="sm" x="14" y="136">H = rows of pixels</text>
+<text class="sm" x="14" y="150">W = columns of pixels</text>
+<text class="sm" x="14" y="168">Camera at the bus stop:</text><text class="sm" x="14" y="182">(32, 3, 224, 224)</text>
+<path d="M92 82 L112 82" stroke="var(--mute)" fill="none"/><text class="sm" x="116" y="86">W</text>
+<path d="M10 40 L10 92" stroke="var(--mute)" fill="none"/><text class="sm" x="0" y="70">H</text>
+</g>
+<g>
+<rect class="bx3" x="210" y="38" width="130" height="14"/><rect class="bx3" x="210" y="54" width="130" height="14"/><rect class="bx3" x="210" y="70" width="130" height="14"/>
+<text class="lab" x="210" y="16">Sentences (B, T, d)</text>
+<text class="sm" x="210" y="108">B = how many messages</text>
+<text class="sm" x="210" y="122">T = tokens per message</text>
+<text class="sm" x="210" y="136">d = numbers per token</text>
+<text class="sm" x="210" y="168">Chatbot input:</text><text class="sm" x="210" y="182">(8, 20, 512)</text>
+<text class="sm" x="344" y="64">T rows</text><text class="sm" x="248" y="98">d columns</text>
+</g>
+</svg>
+<label class="sl">B<input type="range" id="imB" min="1" max="64" value="32"><output id="imBo">32</output></label>
+<label class="sl">C<input type="range" id="imC" min="1" max="4" value="3"><output id="imCo">3</output></label>
+<label class="sl">H = W<input type="range" id="imH" min="8" max="256" step="8" value="224"><output id="imHo">224</output></label>
+<div class="read"><div>image batch shape<b id="imS">(32, 3, 224, 224)</b></div><div>numel<b id="imN">4816896</b></div></div>
+<label class="sl">B<input type="range" id="snB" min="1" max="64" value="8"><output id="snBo">8</output></label>
+<label class="sl">T<input type="range" id="snT" min="1" max="128" value="20"><output id="snTo">20</output></label>
+<label class="sl">d<input type="range" id="snD" min="8" max="1024" step="8" value="512"><output id="snDo">512</output></label>
+<div class="read"><div>sentence batch shape<b id="snS">(8, 20, 512)</b></div><div>numel<b id="snN">81920</b></div></div>
+<p class="note">Teaching numbers, not course data. The batch axis comes first, always: B examples processed together.</p>
+</div>
+</div>
+</div></section>
+
+<!-- DTYPE -->
+<section class="band" id="dtype"><div class="in">
+<h2>dtype: what kind of number, and how many bytes</h2>
+<p class="why"><b>Use case:</b> the stop camera sends 32 photos at once. Will they fit in memory? Memory = numel × bytes per number, and the bytes depend on the <b>dtype</b>.</p>
+<div class="two">
+<div>
+<code class="eq">memory (bytes) = numel × bytes_per_number
+float32: 4   float16: 2   float64: 8   int64: 8   bool: 1</code>
+<table><thead><tr><th>dtype</th><th class="n">bytes</th><th>used for</th></tr></thead><tbody>
+<tr><td><code>float32</code></td><td class="n">4</td><td>weights, activations, almost everything</td></tr>
+<tr><td><code>float16</code></td><td class="n">2</td><td>half the memory, less precision</td></tr>
+<tr><td><code>float64</code></td><td class="n">8</td><td>rarely needed here; doubles memory</td></tr>
+<tr><td><code>int64</code></td><td class="n">8</td><td>class labels and index arrays</td></tr>
+<tr><td><code>bool</code></td><td class="n">1</td><td>masks, results of <code>==</code> and <code>&lt;</code></td></tr>
+</tbody></table>
+<h3>Worked example: (32, 3, 224, 224)</h3>
+<ol>
+<li>224 × 224 = 50,176 numbers per colour plane.</li>
+<li>× 3 planes = 150,528 per photo.</li>
+<li>× 32 photos = 4,816,896 numbers.</li>
+<li>float32: × 4 = 19,267,584 bytes, about 19.3 MB.</li>
+<li>float16: × 2 = 9,633,792 bytes, about 9.6 MB (half).</li>
+</ol>
+<div class="diff"><h4>Looks alike: <code>torch.tensor([1, 2])</code> and <code>torch.tensor([1., 2.])</code></h4><p>One decimal point changes int64 to float32. Test: any float in the list gives float32; all ints give int64; all bools give bool. Averages and gradients need floats; indices and class labels need ints.</p></div>
+<p><b>Alternative: store everything as float64.</b> Same code, 2× the memory of float32 (see the bar on the right) and slower on a GPU (graphics processing unit, the chip that runs tensor math in parallel), with no accuracy the course needs. Standard choice: float32 wins on memory and speed.</p>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Memory calculator</h3>
+<p class="note">Beyond lectures: the byte arithmetic (memory = numel × bytes per number).</p>
+<div class="row" id="dSh" role="group" aria-label="Shape"><button type="button" data-sh="32,3,224,224" class="on">32 photos</button><button type="button" data-sh="8,20,512">8 messages</button><button type="button" data-sh="1000,1000">1000 × 1000</button></div>
+<div class="row" id="dDt" role="group" aria-label="dtype"><button type="button" data-dt="float32" class="on">float32</button><button type="button" data-dt="float16">float16</button><button type="button" data-dt="float64">float64</button><button type="button" data-dt="int64">int64</button><button type="button" data-dt="bool">bool</button></div>
+<div class="read"><div>numel<b id="dN"></b></div><div>bytes each<b id="dB"></b></div><div>total<b class="t" id="dT"></b></div></div>
+<div class="bars" id="dBars"></div>
+<h3>What dtype does torch pick?</h3>
+<p class="note">Click a line to see the answer.</p>
+<div class="row" id="dQ"></div>
+<p class="solution" id="dQo">Pick one.</p>
+</div>
+</div>
+</div></section>
+
+<!-- CREATE -->
+<section class="band" id="create"><div class="in">
+<h2>Creating tensors</h2>
+<p class="why"><b>Use case:</b> to test a function you need a small tensor with known contents, or a zero-filled buffer to write results into.</p>
+<div class="two">
+<div>
+<table><thead><tr><th>Want</th><th>Write</th><th>dtype</th></tr></thead><tbody>
+<tr><td>all zeros, shape (2, 3)</td><td><code>torch.zeros(2, 3)</code></td><td>float32</td></tr>
+<tr><td>all ones</td><td><code>torch.ones(2, 3)</code></td><td>float32</td></tr>
+<tr><td>every entry 7</td><td><code>torch.full((2, 3), 7)</code></td><td>follows the fill value</td></tr>
+<tr><td>0, 2, 4, 6, 8</td><td><code>torch.arange(0, 10, 2)</code></td><td>int64 (floats give float32)</td></tr>
+<tr><td>5 evenly spaced numbers, 0 to 1 inclusive</td><td><code>torch.linspace(0, 1, 5)</code></td><td>float32 by default; add <code>dtype=torch.float64</code> for 64-bit</td></tr>
+<tr><td>from your own list</td><td><code>torch.tensor([[1, 2], [3, 4]])</code></td><td>from the numbers</td></tr>
+<tr><td>same shape and dtype as <code>x</code></td><td><code>torch.zeros_like(x)</code></td><td>same as x</td></tr>
+</tbody></table>
+<p>Two rules: <code>zeros</code> and <code>ones</code> take the sizes as separate arguments (a tuple also works: <code>torch.zeros((2, 3))</code>); <code>full</code> takes the shape as a tuple first, then the value. <code>arange(start, stop, step)</code> excludes <code>stop</code>, so the count is ceil((stop − start) / step). <code>linspace(start, stop, count)</code> includes both ends.</p>
+<p><b>Changing dtype after the fact:</b> <code>x.float()</code> gives float32, <code>x.long()</code> gives int64, and <code>x.to(torch.float64)</code> accepts any dtype. Each returns a new tensor and leaves <code>x</code> as it was.</p>
+<div class="diff"><h4>Looks alike: <code>torch.tensor(...)</code> and <code>torch.zeros(...)</code></h4><p><code>tensor</code> takes <i>data</i> (a list), <code>zeros</code> takes <i>sizes</i>. <code>torch.tensor(3)</code> is the scalar 3; <code>torch.zeros(3)</code> is three zeros.</p></div>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Try a constructor</h3>
+<div class="row" id="cMode" role="group" aria-label="Constructor"><button type="button" data-m="zeros" class="on">zeros</button><button type="button" data-m="ones">ones</button><button type="button" data-m="full">full</button><button type="button" data-m="arange">arange</button><button type="button" data-m="tensor">tensor</button></div>
+<div class="row" id="cShape"><label>rows <input type="number" id="cR" value="2" min="1" max="5"></label><label>cols <input type="number" id="cC" value="3" min="1" max="6"></label><label id="cVL">fill <input type="number" id="cV" value="7" step="any"></label></div>
+<div class="row" id="cAr" hidden><label>start <input type="number" id="cA" value="0" step="any"></label><label>stop <input type="number" id="cB" value="10" step="any"></label><label>step <input type="number" id="cS" value="2" step="any" min="0.5"></label></div>
+<code class="eq" id="cCode"></code>
+<div class="scroll"><div class="mg" id="cGrid"></div></div>
+<div class="read"><div>shape<b id="cSh"></b></div><div>dtype<b id="cDt"></b></div></div>
+</div>
+</div>
+</div></section>
+
+<!-- SLICE -->
+<section class="band" id="slice"><div class="in">
+<h2>Slicing: take a block, keep or drop an axis</h2>
+<p class="why"><b>Use case:</b> the stop camera frame is a grid of pixels. You want one row, or one column, or the top-left corner. Each axis gets its own start:stop:step.</p>
+<ol class="flow">
+<li>Take <b>rows</b> by the first spec (<code>1:3</code> is rows 1 and 2).<code>stop is excluded</code></li>
+<li>Take <b>columns</b> by the second spec (<code>::2</code> is every second one).</li>
+<li>An <b>integer</b> spec removes its axis. A <b>slice</b> spec keeps it, even if only one entry is left.</li>
+<li>The result has one axis per slice spec. That is its shape.</li>
+</ol>
+<div class="two">
+<div>
+<code class="eq">a[start:stop:step]   start included, stop excluded, step default 1
+a[1]        integer → that axis disappears    (rank drops)
+a[1:2]      slice   → that axis stays, size 1 (rank same)
+a[:, 2]     ":" alone means "the whole axis"
+negative start/stop count from the end: -1 is the last</code>
+<h3>Worked example: <code>a[1:3, ::2]</code> on the 4 × 5 matrix on the right</h3>
+<ol>
+<li>Rows <code>1:3</code> gives indices 1, 2 (3 is excluded): 2 rows.</li>
+<li>Columns <code>::2</code> gives indices 0, 2, 4: 3 columns.</li>
+<li>Both are slices, so shape (2, 3).</li>
+<li>Values: row 1 at columns 0, 2, 4 = 10, 12, 14; row 2 = 20, 22, 24.</li>
+</ol>
+<h3>Writing into a slice</h3>
+<code class="eq">a[:, :2] = 0                    # left two columns become 0
+a[1:3, ::2] = torch.tensor([[1, 2, 3],
+                            [4, 5, 6]])   # right side shape (2,3) matches the slice</code>
+<p>The right side must have the shape of the slice (or one that broadcasts to it, see Broadcasting).</p>
+<h3>Add or remove a size-1 axis, and the <code>...</code> shorthand</h3>
+<code class="eq">v = torch.tensor([5, 6, 7])        # shape (3,)
+v.unsqueeze(0)    → (1, 3)   new size-1 axis at position 0   (same as v[None, :])
+v.unsqueeze(1)    → (3, 1)   new size-1 axis at position 1   (same as v[:, None])
+w.squeeze(1)      removes axis 1 when its size is 1: (3, 1) → (3,)
+a[..., 0]         "..." = "all the axes in between": (2, 3, 4) → (2, 3)</code>
+<p><code>unsqueeze</code> turns a (B,) vector into a (B, 1) column so it broadcasts the other way; <code>squeeze</code> undoes it. <code>...</code> lets one line work for any rank: <code>x[..., -1]</code> is the last entry along the last axis. The drills below use all three.</p>
+<div class="two" style="gap:14px">
+<div class="diff"><h4>Alternative: slice (view) vs <code>.clone()</code></h4><p><code>b = a[0, 1:]</code> shares memory with <code>a</code>: <code>b[0] = 99</code> also changes <code>a</code>. <code>b = a[0, 1:].clone()</code> copies, so <code>a</code> stays. Slices are views because copying a big tensor for every slice would be slow. Use <code>.clone()</code> when you want to edit without touching the original.</p></div>
+<div class="diff"><h4>Looks alike: <code>a[1]</code> and <code>a[1:2]</code></h4><p>Same numbers, different shape: <code>(5,)</code> vs <code>(1, 5)</code>. Test: does the axis survive? Integer no, slice yes.</p></div>
+</div>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Slice it yourself</h3>
+<p class="note">Entries are 10 × row + column, so each value tells you its position. Teaching numbers, not course data.</p>
+<div class="row"><label>rows <input type="text" class="short" id="sR" value="1:3" autocomplete="off" spellcheck="false"></label><label>columns <input type="text" class="short" id="sC" value="::2" autocomplete="off" spellcheck="false"></label></div>
+<div class="row" id="sPre"><button type="button" data-r="1" data-c=":">a[1, :]</button><button type="button" data-r="1:2" data-c=":">a[1:2, :]</button><button type="button" data-r=":" data-c="2">a[:, 2]</button><button type="button" data-r=":" data-c="2:3">a[:, 2:3]</button><button type="button" data-r="-1" data-c="-2:">a[-1, -2:]</button></div>
+<code class="eq" id="sCode"></code>
+<div class="scroll"><div class="mg" id="sGrid"></div></div>
+<div class="read"><div>result shape<b id="sShape"></b></div><div>rank<b id="sRank"></b></div></div>
+<p id="sVals" class="mono"></p>
+<div class="row"><button type="button" id="sAssign">a[this slice] = 0</button><button type="button" id="sReset">Reset a</button></div>
+<p class="note" id="sNote"></p>
+</div>
+</div>
+</div></section>
+
+<!-- FANCY -->
+<section class="band" id="fancy"><div class="in">
+<h2>Index arrays and masks: pick cells by a rule</h2>
+<p class="why"><b>Use case:</b> the app's classifier gives each bus photo a probability for each class (on time, late, cancelled). Training needs the probability given to the <b>correct</b> class, one number per photo. That is "one element from each row", and it is the pick inside cross-entropy.</p>
+<ol class="flow">
+<li>Row indices: <code>arange(N)</code> = 0, 1, 2, ..., N−1.</li>
+<li>Column indices: the labels <code>y</code>, one per row.</li>
+<li>Pair them up: (0, y₀), (1, y₁), ...</li>
+<li>Result: one value per pair, shape (N,).</li>
+</ol>
+<div class="two">
+<div>
+<code class="eq">a[idx0, idx1] = [a[idx0[0], idx1[0]], a[idx0[1], idx1[1]], ...]
+          result shape = shape of the index arrays (here (N,))
+
+mask = a &lt; 0         shape = shape of a, dtype bool
+a[mask]              1-D tensor of the True cells, in row-major order
+                     (row-major: left to right along a row, then the next row)
+mask.sum()           number of True (True counts as 1)
+a[mask] = 0          write into every True cell
+a[rowmask]           a mask over only the first axes keeps the other axes:
+                     a (3, 2), rowmask (3,) with 2 True → (2, 2), whole rows kept</code>
+<h3>Worked example: pick the true-class probability</h3>
+<p>p (3 photos × 3 classes) = [[.7,.2,.1], [.1,.8,.1], [.3,.3,.4]], labels y = [0, 1, 2].</p>
+<ol>
+<li>rows = [0, 1, 2], cols = y = [0, 1, 2].</li>
+<li>Pairs: (0,0) = .7, (1,1) = .8, (2,2) = .4.</li>
+<li><code>p[arange(3), y]</code> = [.7, .8, .4], shape (3,).</li>
+</ol>
+<div class="diff"><h4>Alternative: write the loop, or use <code>p[:, y]</code></h4>
+<p><b>Loop:</b> <code>[p[i, y[i]] for i in range(N)]</code> works, but makes N Python-level steps. <b>Wrong shortcut:</b> <code>p[:, y]</code> takes <i>every</i> row at each label column. With y = [2, 0, 2] on the p above it returns the 3 × 3 matrix [[.1,.7,.1],[.1,.1,.1],[.4,.3,.4]], shape (3, 3), not (3,). The right answer [.1, .1, .4] is its diagonal, computed at N times the cost. Why the standard choice wins: <code>p[arange(N), y]</code> is one call and returns exactly (N,).</p></div>
+<div class="diff"><h4>Looks alike: <code>a[[0, 1]]</code> and <code>a[mask]</code></h4><p>A list of ints means "positions" (rows 0 and 1, result keeps the columns). A bool tensor means "keep/drop". A mask with the same shape as <code>a</code> returns a flat 1-D result (one entry per True cell). A mask over only the first axes keeps the rest: on <code>a</code> of shape (3, 2), a row mask of shape (3,) with 2 Trues returns shape (2, 2). Test: int dtype = where; bool dtype = which.</p></div>
+</div>
+<div>
+<div class="w">
+<h3 style="margin-top:0">Pick one element per row</h3>
+<p class="note">Click a cell to set that row's label. Teaching numbers, not course data.</p>
+<div class="scroll"><div class="mg" id="fGrid"></div></div>
+<p class="mono" id="fOut"></p>
+</div>
+<div class="w" style="margin-top:18px">
+<h3 style="margin-top:0">Boolean mask</h3>
+<label class="sl">Threshold t<input type="range" id="kT" min="-6" max="6" step="1" value="0"><output id="kTo">0</output></label>
+<code class="eq" id="kCode"></code>
+<div class="scroll"><div class="mg" id="kGrid"></div></div>
+<p class="mono" id="kOut"></p>
+<div class="row"><button type="button" id="kWrite">x[mask] = 0</button><button type="button" id="kReset">Reset x</button></div>
+<p class="note" id="kNote"></p>
+</div>
+</div>
+</div>
+<div class="codehead"><b>Code it: what share of cells exceed a threshold</b><button type="button" data-copy="c1">Copy</button></div>
+<pre id="c1"># x: any shape S     t: a number
+mask  = x > t               # S, bool, same shape as x
+big   = x[mask]             # (k,), the values above t, k = mask.sum()
+share = mask.float().mean() # (), fraction of cells above t (True counts as 1.0)
+# Practice: see "Boolean tensor indexing" in the Try table at the bottom.</pre>
+<div class="codehead"><b>Code it: pick the true-class value per row</b><button type="button" data-copy="c4">Copy</button></div>
+<pre id="c4"># p: (N, C) probabilities     y: (N,) int64 labels
+rows   = torch.arange(N)   # (N,)
+picked = p[rows, y]        # (N,)  one value per row
+# cross-entropy then takes -log of each picked value (see the probabilities page)</pre>
+</div></section>
+
+<!-- ONE-HOT -->
+<section class="band" id="onehot"><div class="in">
+<h2>One-hot without loops</h2>
+<p class="why"><b>Use case:</b> the label "cancelled" is stored as the integer 2, but the model's output has one slot per class. A <b>one-hot vector</b> for 2 with 3 classes is [0, 0, 1]: all zeros, a 1 at the label's position.</p>
+<div class="two">
+<div>
+<ol class="flow">
+<li>The number of classes C is given in advance (the model has C output slots).</li>
+<li>Make a zero grid of shape (N, C).</li>
+<li>Put a 1 at (row i, column labels[i]) for every i.</li>
+</ol>
+<div class="codehead"><b>Loop version (one cell at a time)</b><button type="button" data-copy="c2">Copy</button></div>
+<pre id="c2"># labels: list of N ints in 0..C-1      C: given
+y = torch.zeros(N, C)             # (N, C)
+for i in range(N):                # N Python steps
+    y[i, labels[i]] = 1           # one cell</pre>
+<div class="codehead"><b>Indexing version (all cells at once)</b><button type="button" data-copy="c3">Copy</button></div>
+<pre id="c3"># labels: list of N ints in 0..C-1      C: given
+y    = torch.zeros(N, C)           # (N, C)
+rows = torch.arange(N)             # (N,)   0, 1, ..., N-1
+cols = torch.tensor(labels)        # (N,)   int64
+y[rows, cols] = 1                  # one call, N cells written
+# Practice: see "Boolean tensor indexing" in the Try table at the bottom.</pre>
+<p><b>Why vectorized wins:</b> the loop asks the Python interpreter to run N steps, one cell each. The indexing version hands all N (row, column) pairs to compiled code in one call, and the same line works unchanged on a GPU. Both give the same grid (the page checks this in its tests).</p>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Watch both versions</h3>
+<div class="row"><label>labels <input type="text" id="oIn" value="2,0,1,2" autocomplete="off" spellcheck="false"></label><button type="button" id="oSet">Set labels</button></div>
+<div class="row"><button type="button" id="oLoop">Loop: next step</button><button type="button" id="oVec">Indexing: all at once</button><button type="button" id="oReset">Reset</button></div>
+<div class="scroll"><div class="mg" id="oGrid"></div></div>
+<p id="oInfo"></p>
+<p class="note">C = 5 is given. Labels must be whole numbers from 0 to 4, at most 12 of them. In the loop, the coral cell was just written and teal cells were written on earlier steps. The indexing version writes every cell at once, so all are teal.</p>
+</div>
+</div>
+</div></section>
+
+<!-- RESHAPE -->
+<section class="band" id="reshape"><div class="in">
+<h2>view, reshape, flatten, and what contiguous means</h2>
+<p class="why"><b>Use case:</b> a batch of camera frames is (B, 3, H, W). A linear layer wants one long row per photo: (B, 3·H·W). Same numbers, new grouping. The question is whether the numbers have to move.</p>
+<div class="two">
+<div>
+<h3>Memory is one long strip</h3>
+<p>Beyond lectures: strides. <b>Transpose</b> (written <code>x.T</code> for a matrix) swaps rows and columns: entry [i, j] moves to [j, i]. Whatever its shape, a tensor's numbers live in a single row in memory, row by row. The shape and the <b>strides</b> are the instructions for reading that strip. Stride = how many strip cells to jump to move one step along an axis.</p>
+<code class="eq">shape (2, 3), stored 0 1 2 3 4 5
+strides (3, 1):  next row = jump 3, next column = jump 1
+transpose → shape (3, 2), strides (1, 3)   (same strip, new instructions)</code>
+<ol class="flow">
+<li><b>transpose</b> swaps shape entries and stride entries. No number moves.</li>
+<li><b>view</b> regroups the same strip. It works only if the new grouping can be read with consistent jumps.</li>
+<li><b>reshape</b> tries view; if impossible it copies into a fresh in-order strip first.</li>
+<li><b>contiguous</b> means "reading row by row walks the strip 0, 1, 2, ... in order".</li>
+</ol>
+<table class="stack"><thead><tr><th>Call</th><th>Copies?</th><th>If grouping is impossible</th></tr></thead><tbody>
+<tr><td data-l="Call"><code>x.view(...)</code></td><td data-l="Copies?">never; shares memory</td><td data-l="Impossible">raises RuntimeError</td></tr>
+<tr><td data-l="Call"><code>x.reshape(...)</code></td><td data-l="Copies?">only when it must</td><td data-l="Impossible">copies, then works</td></tr>
+<tr><td data-l="Call"><code>x.flatten(1)</code></td><td data-l="Copies?">like reshape; keeps axis 0, merges the rest</td><td data-l="Impossible">copies, then works</td></tr>
+<tr><td data-l="Call"><code>x.contiguous()</code></td><td data-l="Copies?">only if not contiguous</td><td data-l="Impossible">(always works)</td></tr>
+</tbody></table>
+<p><b>Why standard choice wins:</b> use <code>reshape</code> by default (it never fails when the sizes match); use <code>view</code> only when you want an error if a hidden copy would happen.</p>
+<code class="eq">-1 in a shape = "work this size out for me"
+x has 24 numbers:  reshape(4, -1) → -1 = 24 / 4 = 6 → (4, 6)
+                   reshape(-1, 2) → -1 = 24 / 2 = 12 → (12, 2)
+                   flatten(1) on (2, 3, 4) → (2, 12)
+                   reshape(-1)   → (24,)       only one -1 allowed</code>
+<div class="diff"><h4>Looks alike: <code>x.view(3, 2)</code> and <code>x.transpose(0, 1)</code> for x of shape (2, 3)</h4><p>Both give shape (3, 2) but different numbers. With x = [[0,1,2],[3,4,5]]: view gives [[0,1],[2,3],[4,5]] (regroups the strip), transpose gives [[0,3],[1,4],[2,5]] (reads it column first). Test: view keeps strip order, transpose changes it.</p></div>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Strip and strides lab</h3>
+<div class="row" id="rBase" role="group" aria-label="Start tensor"><button type="button" data-base="2,3" class="on">start (2, 3)</button><button type="button" data-base="3,4">start (3, 4)</button></div>
+<div class="row"><button type="button" id="rT">transpose(0, 1)</button><button type="button" id="rCont">contiguous()</button><button type="button" id="rReset">Reset</button></div>
+<div class="row"><label>new shape <input type="text" class="short" id="rSpec" value="-1" autocomplete="off" spellcheck="false"></label><button type="button" id="rView">view</button><button type="button" id="rRes">reshape</button></div>
+<p class="note">Storage strip. Top number: the stored value. Below it, #k means it is the k-th number you meet when reading the tensor row by row.</p>
+<div class="strip" id="rStrip"></div>
+<div class="scroll"><div class="mg" id="rGrid"></div></div>
+<div class="read"><div>shape<b id="rShape"></b></div><div>strides<b id="rStr"></b></div><div>contiguous<b id="rCon"></b></div></div>
+<p id="rMsg"></p>
+<p class="note" id="rHist"></p>
+</div>
+</div>
+<h3>Worked example: why view fails after transpose</h3>
+<ol>
+<li>Start x of shape (2, 3), strip 0 1 2 3 4 5, strides (3, 1).</li>
+<li><code>x.T</code>: shape (3, 2), strides (1, 3). Reading row by row visits strip cells 0, 3, 1, 4, 2, 5. That is not 0, 1, 2, 3, 4, 5, so it is not contiguous.</li>
+<li><code>.view(-1)</code> would need one stride that reads 0, 3, 1, 4, 2, 5. No single jump does that. Error: "view size is not compatible with input tensor's size and stride ... Use .reshape(...) instead."</li>
+<li><code>.reshape(-1)</code> copies into a new strip in that read order: [0, 3, 1, 4, 2, 5]. <code>.contiguous().view(-1)</code> does the same two steps explicitly.</li>
+<li>The notebook's version of this crash: a (2, 3, 4) tensor, <code>.transpose(1, 2)</code> gives (2, 4, 3) with strides (12, 1, 4); then <code>.view(8, 3)</code> fails for the same reason.</li>
+</ol>
+<div class="codehead"><b>Code it: flatten each photo, keep the batch axis</b><button type="button" data-copy="c9">Copy</button></div>
+<pre id="c9">x  = torch.randn(B, 3, H, W)    # (B, 3, H, W)
+f1 = x.reshape(B, -1)           # (B, 3*H*W)   -1 is worked out
+f2 = x.flatten(1)               # (B, 3*H*W)   same thing
+f3 = x.view(B, -1)              # (B, 3*H*W)   works because x is contiguous
+# A1 "Reshaping operations": view, swapping axes, contiguity, the arange(24) exercise</pre>
+</div></section>
+
+<!-- PERMUTE -->
+<section class="band" id="permute"><div class="in">
+<h2>Transpose and permute: the multi-head attention move</h2>
+<p class="why"><b>Use case:</b> the chatbot's attention layer runs h "heads", each looking at the sentence differently. It needs each head's numbers in its own (T, d/h) block, which means splitting the d axis and then moving the head axis forward.</p>
+<p class="note">Words used below: <b>Q, K, V</b> (query, key, value) are three versions of the token vectors, each made by multiplying x by learned weights. <b>softmax</b> turns each row of scores into positive numbers that sum to 1. A <b>head</b> is one of h parallel attention copies, each working on d/h of the numbers. Page 4 explains them; this page only follows the shapes.</p>
+<div class="two">
+<div>
+<code class="eq">x.transpose(i, j)     swap two axes (negative counts from the end)
+x.permute(a, b, c, d) reorder all axes: output axis k is input axis (a, b, c, d)[k]
+                      e.g. permute(0, 2, 1, 3) swaps axes 1 and 2
+x.T                   only for rank 2
+-2, -1                the last two axes, any rank</code>
+<p>Both just change the shape and strides (no data moves), so the result is usually not contiguous (a size-1 axis moved around, or an identity permute, stays contiguous). Follow it with <code>.reshape</code> or <code>.contiguous()</code> when you need to merge axes.</p>
+<div class="diff"><h4>Alternative: reshape straight to (B, h, T, d/h)</h4>
+<p>The shape comes out right but the numbers are in the wrong boxes. One sentence of T = 3 tokens a, b, c with d = 4 numbers each, split into h = 2 heads (labels = memory order). Each head should hold a (T, d/h) = (3, 2) block:</p>
+<div id="mWrong"></div>
+<p>Reshape regroups the strip, so head 0's three "tokens" are [0, 1] and [2, 3] (both pieces of token a) and [4, 5] (from token b). Transpose reads along axes, so head 0's three tokens are <i>the first two numbers of each of a, b, c</i>: [0, 1], [4, 5], [8, 9]. Why the standard choice wins: split with reshape, then move axes with transpose or permute.</p></div>
+<div class="diff"><h4>Looks alike: <code>reshape(B, h, T, dk)</code> and <code>reshape(B, T, h, dk).transpose(1, 2)</code></h4><p>Same final shape; only the second keeps each token's pieces together. Test: if you moved an axis, you must have used transpose or permute.</p></div>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Shape tracer</h3>
+<label class="sl">B (sentences)<input type="range" id="mB" min="1" max="8" value="2"><output id="mBo">2</output></label>
+<label class="sl">T (tokens)<input type="range" id="mT" min="1" max="16" value="10"><output id="mTo">10</output></label>
+<div class="row" id="mD" role="group" aria-label="d"><span class="note">d</span><button type="button" data-d="8">8</button><button type="button" data-d="16">16</button><button type="button" data-d="32" class="on">32</button><button type="button" data-d="64">64</button></div>
+<div class="row" id="mH" role="group" aria-label="heads"><span class="note">h</span><button type="button" data-h="1">1</button><button type="button" data-h="2">2</button><button type="button" data-h="4" class="on">4</button><button type="button" data-h="8">8</button></div>
+<div class="row"><button type="button" id="mPrev">Back</button><button type="button" id="mNext">Next step</button><button type="button" id="mReset">Reset</button></div>
+<p class="note">The tracer follows q after its multiply by Wq, a (B, T, d) tensor called x here. k and v take the same steps.</p>
+<ol class="steps" id="mList"></ol>
+</div>
+</div>
+<div class="codehead"><b>Code it: split heads, attend, merge</b><button type="button" data-copy="c5">Copy</button></div>
+<pre id="c5"># x: (B, T, d)    Wq, Wk, Wv: (d, d)    d must be divisible by h
+dk = d // h                                   # int
+q  = (x @ Wq).reshape(B, T, h, dk).transpose(1, 2)   # (B, T, d) -> (B, T, h, dk) -> (B, h, T, dk)
+k  = (x @ Wk).reshape(B, T, h, dk).transpose(1, 2)   # (B, h, T, dk)  same recipe
+v  = (x @ Wv).reshape(B, T, h, dk).transpose(1, 2)   # (B, h, T, dk)  same recipe
+scores  = q @ k.transpose(-2, -1) / dk**0.5   # (B, h, T, dk) @ (B, h, dk, T) = (B, h, T, T), scaled
+weights = scores.softmax(dim=-1)              # (B, h, T, T)   rows sum to 1
+out = weights @ v                             # (B, h, T, T) @ (B, h, T, dk) = (B, h, T, dk)
+out = out.transpose(1, 2)                     # (B, T, h, dk)
+out = out.reshape(B, T, d)                    # (B, T, d)   reshape: not contiguous after transpose
+# Course attention code: see the attention page.</pre>
+</div></section>
+
+<!-- BROADCAST -->
+<section class="band" id="bcast"><div class="in">
+<h2>Broadcasting: shapes that stretch to match</h2>
+<p class="why"><b>Use case:</b> each bus stop has a delay bias, a vector of 4 numbers. You want to add it to every bus's row in a (3 buses × 4 stops) table without writing a loop or copying the bias three times.</p>
+<ol class="flow">
+<li>Write both shapes, <b>aligned from the right</b>. Pad the shorter one on the left with 1s.</li>
+<li>For each position: equal is fine; if one side is <b>1</b> it stretches to the other; anything else is an error.</li>
+<li>The result size at each position is the larger one.</li>
+</ol>
+<div class="two">
+<div>
+<code class="eq">(4, 3) + (3,)     → pad: (4, 3) + (1, 3) → (4, 3)
+(3, 1) + (1, 4)   → (3, 4)       both stretch
+(4, 3) + (4,)     → 3 vs 4 at the last position → error
+(2,3,4,4) * (3,1,1) → (2,3,4,4)  scale each colour channel</code>
+<h3>Worked example</h3>
+<ol>
+<li>A has shape (3, 4); v has shape (4,). Right-align: A = 3, 4; v = _, 4.</li>
+<li>Last position: 4 and 4 are equal. First position: v has nothing, treated as 1, stretches to 3.</li>
+<li>Result (3, 4): <code>A + v</code> adds v to each of the 3 rows.</li>
+</ol>
+<div class="diff"><h4>Alternative: copy the vector yourself</h4><p><code>A + v.repeat(3, 1)</code> builds a real (3, 4) copy of v (12 numbers stored). <code>A + v</code> reads the same 4 numbers three times without storing the copies (4 stored). Same answer. At (1000, 4096) the repeat stores about 4 million extra numbers (1000 × 4096 − 4096, about 16 MB in float32). Why the standard choice wins: broadcasting gives the same result with no copy and no loop.</p></div>
+<div class="diff"><h4>Looks alike: shapes (4,), (1, 4) and (4, 1)</h4><p>(4,) acts like (1, 4): it is added to each <i>row</i>. (4, 1) is a column: it is added to each <i>column</i> and stretches sideways. Test: the axis that has size 1 is the one that stretches.</p></div>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Will these broadcast?</h3>
+<div class="row"><label>A shape <input type="text" id="bA" value="(4, 3)" autocomplete="off" spellcheck="false"></label><label>B shape <input type="text" id="bB" value="(3,)" autocomplete="off" spellcheck="false"></label></div>
+<div class="row" id="bPre"><button type="button" data-a="4,3" data-b="3">bias</button><button type="button" data-a="5,1" data-b="5">(B,1) and (B,)</button><button type="button" data-a="2,3,4,4" data-b="3,1,1">channel scale</button><button type="button" data-a="4,3" data-b="4">mismatch</button></div>
+<div class="scroll" id="bTbl"></div>
+<div id="bRes"></div>
+<h3>Add a vector to a (3, 4) table</h3>
+<div class="row" id="bvMode"><button type="button" data-m="row" class="on">add v, shape (4,)</button><button type="button" data-m="col">add w, shape (3, 1)</button></div>
+<div class="scroll"><div class="cell-out"><div><p class="note" style="margin:0">A</p><div class="mg" id="bvA"></div></div><div><p class="note" style="margin:0" id="bvLab"></p><div class="mg" id="bvV"></div></div><div><p class="note" style="margin:0">result, shape (3, 4)</p><div class="mg" id="bvR"></div></div></div></div>
+<p class="note">Dashed cells are the virtual copies broadcasting reads but never stores. Teaching numbers, not course data.</p>
+</div>
+</div>
+<h3>The classic bug: (B,) against (B, 1)</h3>
+<div class="two">
+<div>
+<p>A model outputs predictions of shape (B, 1). The targets are shape (B,). You compute <code>pred - y</code> to get the error. No crash. With B = 3, pred = [1, 4, 9] and y = [2, 3, 7]:</p>
+<ol>
+<li>(3, 1) against (3,): pad to (1, 3). Position-wise 3 vs 1 and 1 vs 3 both stretch. Result (3, 3), not (3, 1).</li>
+<li>Each prediction is compared to every target. The mean squared error is the mean of 9 squares, not 3.</li>
+<li>Fix: make the shapes agree first, <code>y.reshape(-1, 1)</code> or <code>pred.squeeze(1)</code>.</li>
+</ol>
+<div class="codehead"><b>Code it: bias, broadcast, and the shape guard</b><button type="button" data-copy="c10">Copy</button></div>
+<pre id="c10">X = torch.randn(B, D)          # (B, D)
+b = torch.randn(D)             # (D,)    acts like (1, D)
+Y = X + b                      # (B, D)  b added to every row
+pred = model(X)                # (B, 1)
+y    = y.reshape(-1, 1)        # (B, 1)  make targets match
+err  = pred - y                # (B, 1)  not (B, B)
+assert err.shape == (B, 1)</pre>
+</div>
+<div class="w">
+<div class="row" id="bgMode"><button type="button" data-m="bug" class="on">y is (B,)  [bug]</button><button type="button" data-m="ok">y is (B, 1)</button></div>
+<div class="scroll"><div class="mg" id="bgGrid"></div></div>
+<div class="read"><div>result shape<b id="bgShape"></b></div><div>mean squared error<b id="bgMse"></b></div></div>
+<p class="note" id="bgNote"></p>
+</div>
+</div>
+</div></section>
+
+<!-- MATMUL -->
+<section class="band" id="matmul"><div class="in">
+<h2>Matrix multiply: the inner sizes must match</h2>
+<p class="why"><b>Use case:</b> the app predicts lateness from N bus records with D features each. Every record is combined with the same D weights into one prediction. That is a matrix multiply, and almost every layer in the course is one.</p>
+<div class="two">
+<div>
+<code class="eq">(m × n) @ (n × p) = (m × p)      inner n must equal n
+entry [i, j] = sum over k of A[i, k] × B[k, j]
+batched: (…, m, n) @ (…, n, p) = (…, m, p)   leading axes broadcast
+vector cases: (n,) @ (n,) = ()   (m, n) @ (n,) = (m,)   (n,) @ (n, p) = (p,)</code>
+<h3>Worked example</h3>
+<p>A = [[1, 2, 3], [4, 5, 6]] (2 × 3), B = [[1, 0], [2, 1], [0, 3]] (3 × 2). Inner sizes 3 and 3 match, result is 2 × 2.</p>
+<ol>
+<li>[0, 0] = 1·1 + 2·2 + 3·0 = 5</li>
+<li>[0, 1] = 1·0 + 2·1 + 3·3 = 11</li>
+<li>[1, 0] = 4·1 + 5·2 + 6·0 = 14</li>
+<li>[1, 1] = 4·0 + 5·1 + 6·3 = 23</li>
+</ol>
+<p>Result [[5, 11], [14, 23]].</p>
+<h3>Where it shows up</h3>
+<ol>
+<li><b>Linear regression:</b> Xb (N, D) @ w (D,) = (N,), then <code>+ b</code> broadcasts the single bias. With Xb = [[1,2],[3,0],[2,1]], w = [2, −1], b = 0.5: Xb @ w = [0, 6, 3], plus 0.5 = [0.5, 6.5, 3.5].</li>
+<li><b>Attention scores:</b> Q (B, h, T, dk) @ K.transpose(−2, −1) = (B, h, dk, T) gives (B, h, T, T). Inner dk = dk.</li>
+</ol>
+<div class="diff"><h4>Alternative: loop over the batch</h4><p><code>for i in range(B): z[i] = x[i].mm(y[i])</code> runs B small multiplies one after another. <code>x @ y</code> (or <code>torch.bmm(x, y)</code>) does all B in one call. Why the standard choice wins: one call, and the library can run all B at once.</p></div>
+<div class="diff"><h4>Looks alike: <code>*</code> and <code>@</code></h4><p>With A = [[1,2],[3,4]] and B = [[0,1],[1,0]]: <code>A * B</code> = [[0,2],[3,0]] (same-position products, shapes broadcast). <code>A @ B</code> = [[2,1],[4,3]] (sums over the shared axis). Test: does a sum over an axis happen? <code>@</code> yes, <code>*</code> no.</p></div>
+<table class="stack"><thead><tr><th>Call</th><th>Accepts</th></tr></thead><tbody>
+<tr><td data-l="Call"><code>a @ b</code>, <code>torch.matmul</code></td><td data-l="Accepts">any rank, broadcasts the leading axes</td></tr>
+<tr><td data-l="Call"><code>torch.mm</code></td><td data-l="Accepts">exactly two matrices (2D)</td></tr>
+<tr><td data-l="Call"><code>torch.bmm</code></td><td data-l="Accepts">exactly two rank-3 tensors, same B</td></tr>
+</tbody></table>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Shapes meet</h3>
+<label class="sl">m<input type="range" id="xm" min="1" max="6" value="2"><output id="xmo">2</output></label>
+<label class="sl">n (A columns)<input type="range" id="xn" min="1" max="6" value="3"><output id="xno">3</output></label>
+<label class="sl">n&#8242; (B rows)<input type="range" id="xn2" min="1" max="6" value="3"><output id="xn2o">3</output></label>
+<label class="sl">p<input type="range" id="xp" min="1" max="6" value="2"><output id="xpo">2</output></label>
+<svg class="ch" id="xSvg" role="img" aria-label="Block diagram of A times B equals C with sizes"></svg>
+<p id="xOut"></p>
+<h3>Check any pair</h3>
+<div class="row"><label>A <input type="text" id="xA" value="(2, 8, 10, 16)" autocomplete="off" spellcheck="false"></label><label>B <input type="text" id="xB" value="(2, 8, 16, 10)" autocomplete="off" spellcheck="false"></label></div>
+<div class="row" id="xPre"><button type="button" data-a="2,8,10,16" data-b="2,8,16,10">Q @ K^T</button><button type="button" data-a="100,5" data-b="5">Xb @ w</button><button type="button" data-a="3,4,5" data-b="3,6,5">mismatch</button><button type="button" data-a="2,1,4,5" data-b="3,5,6">batch broadcast</button></div>
+<div id="xRes"></div>
+</div>
+</div>
+<div class="codehead"><b>Code it: linear layer for a batch</b><button type="button" data-copy="c6">Copy</button></div>
+<pre id="c6">Xb   = torch.randn(N, D)       # (N, D)
+w    = torch.randn(D)          # (D,)
+b    = torch.randn(())         # ()      one bias number
+yhat = Xb @ w + b              # (N, D) @ (D,) = (N,)   then (N,) + () = (N,)
+# A1 "Matrix operations": bmm on (B, N, M) and (B, M, P) gives (B, N, P)</pre>
+</div></section>
+
+<!-- REDUCE -->
+<section class="band" id="reduce"><div class="in">
+<h2>Reductions: collapse one axis with dim</h2>
+<p class="why"><b>Use case:</b> the classifier gives 3 scores per photo. The predicted class is the position of the biggest score in each row. Accuracy is then the mean of "prediction equals label". Both steps collapse an axis.</p>
+<ol class="flow">
+<li>Pick <code>dim</code>: the axis that will disappear.</li>
+<li>Every line of cells along that axis becomes one number (sum, mean, max, or the position of the max).</li>
+<li>That axis is removed from the shape. With <code>keepdim=True</code> it stays with size 1.</li>
+</ol>
+<div class="two">
+<div>
+<code class="eq">x.sum(dim=0)    collapses axis 0 (the rows): one number per COLUMN of a (R, C) matrix → (C,)
+x.sum(dim=1)    collapses axis 1: one number per ROW                  → (R,)
+x.sum(dim=1, keepdim=True)                                            → (R, 1)
+x.sum()         no dim: everything → ()
+x.max(dim=1)    returns (values, indices);  x.argmax(dim=1) = just the indices
+x.std(dim=0)    spread per column; unbiased by default (divides by N−1, not N)</code>
+<p><b>Watch the notebook comments:</b> in the A1 "Reduction operations" cell, the comment "Sum of each row" sits above <code>dim=0</code> and "each column" above <code>dim=1</code>. The labels are swapped. The code is right: <code>dim=0</code> collapses the rows and gives one value per column. <code>.std()</code> divides by N−1 by default (pass <code>correction=0</code> for N), which is what <code>normalize_columns</code> checks expect.</p>
+<h3>Worked example on the matrix on the right</h3>
+<p>x = [[2,7,1,4],[5,3,8,6],[9,0,4,2]], shape (3, 4).</p>
+<ol>
+<li><code>sum(dim=0)</code>: columns 2+5+9 = 16, 7+3+0 = 10, 1+8+4 = 13, 4+6+2 = 12 → [16, 10, 13, 12], shape (4,).</li>
+<li><code>sum(dim=1)</code>: rows 2+7+1+4 = 14, 5+3+8+6 = 22, 9+0+4+2 = 15 → [14, 22, 15], shape (3,).</li>
+<li><code>argmax(dim=1)</code>: row maxima 7, 8, 9 sit at positions 1, 2, 0 → [1, 2, 0].</li>
+</ol>
+<div class="diff"><h4>Looks alike: dim=0 and dim=1</h4><p><code>dim</code> names the axis that <b>disappears</b>, not the direction the result runs. dim=0 on (R, C) leaves C numbers. Test: the result shape is the old shape with that entry removed.</p></div>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Collapse it</h3>
+<div class="row" id="vOp" role="group" aria-label="Operation"><button type="button" data-op="sum" class="on">sum</button><button type="button" data-op="mean">mean</button><button type="button" data-op="max">max</button><button type="button" data-op="argmax">argmax</button></div>
+<div class="row" id="vDim" role="group" aria-label="dim"><button type="button" data-dim="0">dim=0</button><button type="button" data-dim="1" class="on">dim=1</button><button type="button" data-dim="all">no dim</button><button type="button" id="vKeep" aria-pressed="false">keepdim</button></div>
+<code class="eq" id="vCode"></code>
+<div class="scroll"><div class="mg" id="vGrid"></div></div>
+<p class="note">Cells of the same tint collapse together.</p>
+<div class="scroll"><div class="mg" id="vRes"></div></div>
+<div class="read"><div>result shape<b id="vShape"></b></div></div>
+</div>
+</div>
+<h3>keepdim: the silent normalisation bug</h3>
+<div class="two">
+<div>
+<p>Softmax turns each row of scores into positive numbers that sum to 1: it exponentiates every entry, then divides each row by its own sum. For x of shape (N, C), <code>x.sum(dim=1)</code> has shape (N,). Dividing (N, C) by (N,) right-aligns N against C. If N ≠ C it crashes loudly (exceptions: N = 1 broadcasts to the right answer, and C = 1 silently gives shape (N, N)). If N = C it runs and divides each <i>column</i> by a row sum.</p>
+<p>x = [[1,2,1],[2,2,4],[3,1,1]] has row sums 4, 8, 5. Right (shape (3,1) sums): rows divided by 4, 8, 5 sum to 1. Wrong (shape (3,)): column j divided by sum j gives row sums 0.7, 1.55, 1.075.</p>
+<p><b>Why keepdim wins:</b> <code>(N, C) / (N, 1)</code> stretches the size-1 axis across the columns, which is what "divide each row by its own number" means.</p>
+</div>
+<div class="w">
+<div class="row" id="kdMode"><button type="button" data-m="bug" class="on">sum(dim=1)  [bug]</button><button type="button" data-m="ok">sum(dim=1, keepdim=True)</button></div>
+<div class="scroll"><div class="mg" id="kdGrid"></div></div>
+<p class="mono" id="kdOut"></p>
+</div>
+</div>
+<div class="codehead"><b>Code it: accuracy and row-wise normalisation</b><button type="button" data-copy="c7">Copy</button></div>
+<pre id="c7">logits = model(X)                          # (N, C)
+pred   = logits.argmax(dim=1)              # (N,)   best class per row
+hit    = (pred == y)                       # (N,)   bool
+acc    = hit.float().mean()                # ()     fraction correct
+
+s = x.sum(dim=1, keepdim=True)             # (N, 1)
+p = x / s                                  # (N, C) / (N, 1) = (N, C), rows sum to 1
+m = x.max(dim=1, keepdim=True).values      # (N, 1)  row maxima
+r = x / m                                  # (N, C)  each row relative to its biggest entry (x > 0)
+# Practice: see "Reduction operations" and "More Practice" in the Try table at the bottom.</pre>
+</div></section>
+
+<!-- DEBUG -->
+<section class="band" id="debug"><div class="in">
+<h2>The shape-debugging habit</h2>
+<p class="why"><b>Use case:</b> a model crashes (or worse, runs and gives nonsense). The cause is almost always one tensor whose shape is not what you assumed.</p>
+<div class="two">
+<div>
+<ol>
+<li><b>Write the shape beside every line</b> as a comment before you run it. If you cannot, you do not yet know what the line does.</li>
+<li><b>Print the shapes</b> at the point of failure: <code>print(x.shape, y.shape)</code>.</li>
+<li><b>Assert the shapes</b> you rely on, so a wrong one stops the program at the cause, not ten lines later.</li>
+<li>Be suspicious of <b>silent</b> successes: (B,) vs (B, 1), or N = C coincidences. Test with N ≠ C.</li>
+</ol>
+<div class="codehead"><b>Habit in code</b><button type="button" data-copy="c8">Copy</button></div>
+<pre id="c8">print(x.shape, x.dtype)                 # look before you leap
+assert x.shape == (B, T, d), x.shape    # stop at the cause; message shows the actual shape
+assert pred.shape == y.shape            # catches (B,) vs (B, 1)
+assert x.dim() == 4                     # rank check</pre>
+</div>
+<div>
+<p class="note">Beyond lectures: this error table.</p>
+<table class="stack"><thead><tr><th>Error (wording varies by version)</th><th>Likely cause</th></tr></thead><tbody>
+<tr><td data-l="Error">mat1 and mat2 shapes cannot be multiplied (2x3 and 2x3)</td><td data-l="Cause">inner sizes differ; transpose one side</td></tr>
+<tr><td data-l="Error">The size of tensor a (3) must match the size of tensor b (4) at non-singleton dimension 1</td><td data-l="Cause">the shapes do not broadcast at that position</td></tr>
+<tr><td data-l="Error">view size is not compatible with input tensor's size and stride</td><td data-l="Cause">view after transpose or permute; use reshape</td></tr>
+<tr><td data-l="Error">shape '[4, 5]' is invalid for input of size 12</td><td data-l="Cause">the new shape's product is not numel</td></tr>
+<tr><td data-l="Error">tensors used as indices must be long, int, byte or bool tensors</td><td data-l="Cause">index array is float; cast with .long()</td></tr>
+<tr><td data-l="Error">index 3 is out of bounds for dimension 0 with size 3</td><td data-l="Cause">indices run 0 to size − 1</td></tr>
+</tbody></table>
+<p class="note">Beyond lectures: moving tensors to a GPU (<code>x.to('cuda')</code>) is the "Running on GPU" section of Assignment 1, between Broadcasting and More Practice (notebook cells about 154 to 163). The shape rules are identical there.</p>
+</div>
+</div>
+</div></section>
+
+<!-- DRILLS -->
+<section class="band" id="drills"><div class="in">
+<h2>Drills</h2>
+<p class="why">Fresh random problems. Answer, click Check, read the worked solution.</p>
+<div class="cards">
+<div class="diff w" id="dA">
+<h4>What is the shape after these operations?</h4>
+<div class="q-code" id="aQ"></div>
+<div class="row"><label>final shape <input type="text" id="aIn" class="short" placeholder="(2, 3)" autocomplete="off" spellcheck="false"></label></div>
+<div class="row"><button type="button" id="aNew">New problem</button><button type="button" id="aChk">Check</button></div>
+<p class="fb" id="aFb"></p><div id="aSol"></div>
+</div>
+<div class="diff w" id="dB">
+<h4>Do these broadcast, and to what?</h4>
+<div class="q-code" id="bQ"></div>
+<div class="row"><label>result shape, or "error" <input type="text" id="bIn" class="short" placeholder="(4, 3)" autocomplete="off" spellcheck="false"></label></div>
+<div class="row"><button type="button" id="bNew">New problem</button><button type="button" id="bChk">Check</button></div>
+<p class="fb" id="bFb"></p><div id="bSol"></div>
+</div>
+<div class="diff w" id="dC">
+<h4>What does this slice return?</h4>
+<div class="q-code" id="cQ"></div>
+<div class="row"><label>shape <input type="text" id="cIn1" class="short" placeholder="(2, 3)" autocomplete="off" spellcheck="false"></label><label>values, row by row <input type="text" id="cIn2" placeholder="1, 2, 3" autocomplete="off" spellcheck="false"></label></div>
+<div class="row"><button type="button" id="cNew">New problem</button><button type="button" id="cChk">Check</button></div>
+<p class="fb" id="cFb"></p><div id="cSol"></div>
+</div>
+</div>
+</div></section>
+
+<!-- TRY -->
+<section class="band" id="try"><div class="in">
+<h2>Try these from the homework</h2>
+<p class="why">This page has no exam questions of its own. It is the prerequisite for the code in every other page. Practice in <code>Assignments/assignment1/PyTorch.ipynb</code>.</p>
+<table class="stack"><thead><tr><th>Notebook section</th><th>Tasks</th><th>Page section</th></tr></thead><tbody>
+<tr><td data-l="Section">Creating and Accessing tensors, constructors</td><td data-l="Tasks">c (nested lists), e (<code>full</code>), x (<code>linspace</code>)</td><td data-l="Here"><a href="#create">Creating</a>, <a href="#dtype">dtype</a></td></tr>
+<tr><td data-l="Section">Slice indexing</td><td data-l="Tasks">b, c, d, e extractions; slice-assignment x</td><td data-l="Here"><a href="#slice">Slicing</a></td></tr>
+<tr><td data-l="Section">Integer tensor indexing</td><td data-l="Tasks">b, c, d</td><td data-l="Here"><a href="#fancy">Index arrays</a></td></tr>
+<tr><td data-l="Section">Boolean tensor indexing</td><td data-l="Tasks"><code>num_negative</code>, <code>make_one_hot</code></td><td data-l="Here"><a href="#fancy">Masks</a>, <a href="#onehot">One-hot</a></td></tr>
+<tr><td data-l="Section">Reshaping operations</td><td data-l="Tasks">view, swapping axes, contiguity, the <code>arange(24)</code> reshape x1</td><td data-l="Here"><a href="#reshape">view and reshape</a>, <a href="#permute">permute</a></td></tr>
+<tr><td data-l="Section">Reduction operations</td><td data-l="Tasks"><code>zero_row_min</code></td><td data-l="Here"><a href="#reduce">Reductions</a></td></tr>
+<tr><td data-l="Section">Matrix operations</td><td data-l="Tasks"><code>bmm</code> z2</td><td data-l="Here"><a href="#matmul">Matrix multiply</a></td></tr>
+<tr><td data-l="Section">Broadcasting</td><td data-l="Tasks"><code>normalize_columns</code></td><td data-l="Here"><a href="#bcast">Broadcasting</a>, <a href="#reduce">keepdim</a></td></tr>
+<tr><td data-l="Section">Running on GPU (beyond lectures)</td><td data-l="Tasks">y1 (the same matrix multiply on the GPU; needs a GPU runtime)</td><td data-l="Here"><a href="#matmul">Matrix multiply</a> for the shapes, <a href="#debug">Debugging</a></td></tr>
+<tr><td data-l="Section">More Practice</td><td data-l="Tasks"><code>sigmoid</code>, <code>mse</code>, <code>softmax</code>, <code>softmax_stable</code></td><td data-l="Here"><a href="#reduce">Reductions</a></td></tr>
+</tbody></table>
+<p class="note">Beyond lectures: the GPU section only changes where a tensor lives, not its shape. Moving tensors between devices is not taught on this page.</p>
+</div></section>
+<script src="app.js"></script>
+</body>
+</html>

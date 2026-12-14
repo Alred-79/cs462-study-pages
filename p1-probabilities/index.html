@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scores to probabilities</title>
+<meta name="claude:search" content="An interactive lesson that starts from what a classifier outputs and builds softmax, cross-entropy, stable softmax, temperature, label smoothing and the Gaussian loss with a learned spread. Each idea has a live demo with sliders, a by-hand example, a PyTorch version, and a drill that makes fresh exam-style problems. Styled as a teal-and-white study page with bar charts and curves.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+.hero .bar i{background:#fff}.hero .bar i.c{background:#ffb49f}
+.hero .loop li{font-size:14px}
+.hero .loop li span{display:block;overflow-wrap:anywhere}
+.hero .note{color:#bcd9d6}
+.flow{display:flex;gap:6px;align-items:stretch;margin:.8em 0 1em}
+.fb{flex:1 1 0;border:1.5px solid var(--ink);border-radius:10px;padding:10px 12px;background:var(--card);font-size:14.5px;position:relative}
+.fb b{display:block;font-size:15px;margin-bottom:2px}
+.fb .k{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--teal);color:var(--bg);font:600 13px Inter,sans-serif;margin-right:6px}
+.fb code{display:block;margin-top:4px;color:var(--teal)}
+.fa{align-self:center;font-size:22px;color:var(--mute);flex:none}
+@media(max-width:760px){.flow{flex-direction:column}.fa{transform:rotate(90deg)}}
+.sol{background:var(--tealbg);border-radius:10px;padding:12px 16px;margin:.6em 0;font-size:15px}
+.sol p{margin:.3em 0;max-width:none}
+.sol .eq{background:transparent;padding:4px 0;margin:.2em 0}
+.drill{border-top:2px solid var(--ink);padding-top:10px;margin:22px 0}
+.drill input[type=text]{font:16px var(--mono);min-height:44px;padding:0 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:min(100%,16em)}
+.drill .fld{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:6px 0}
+.drill .fld span{font-size:14px;color:var(--mute)}
+.drill .res{font-weight:600;font-size:14px;margin-left:4px}
+.prob{font:600 17px/1.5 var(--mono);margin:.4em 0;overflow-wrap:anywhere}
+.chartbox{min-width:0}
+svg.ch path.ln{fill:none;stroke-width:2.4}
+svg.ch .t{stroke:var(--teal)}svg.ch .c{stroke:var(--coral)}svg.ch .g{stroke:var(--mute)}
+svg.ch .d{stroke-dasharray:6 4}
+svg.ch .ax{stroke:var(--rule);stroke-width:1;fill:none}
+svg.ch .mk{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:2 3;fill:none}
+svg.ch circle{fill:var(--ink)}
+svg.ch text.tc{fill:var(--teal);font-weight:600}svg.ch text.cc2{fill:var(--coral);font-weight:600}
+.bar span{overflow-wrap:anywhere}
+.lead{font-size:18px;max-width:60ch}
+.mini{width:100%}
+.mini td,.mini th{padding-right:12px}
+.tight p{max-width:none}
+.pre-s{white-space:pre-wrap}
+.flag{display:inline-block;font-size:12.5px;font-weight:600;color:var(--coral);border:1px solid var(--coral);border-radius:99px;padding:0 8px;margin-right:6px}
+</style>
+</head>
+<body>
+
+<header class="band hero"><div class="in">
+<h1>Scores to probabilities</h1>
+<p class="why">A classifier's last layer gives one raw score per class. <b>Softmax</b> turns the scores into probabilities, <b>cross-entropy</b> grades them, and three small knobs (temperature, label smoothing, a learned spread) change how sure the model is allowed to sound. The camera at the bus stop sees a bus and scores three answers. Drag the scores.</p>
+<div class="hgrid">
+<div>
+<div id="hSl" data-names="on time,a bit late,very late" data-init="2,1,-1" data-min="-6" data-max="8" data-step="0.5"></div>
+<div class="row"><button id="hP">All scores +1</button><button id="hM">All scores −1</button><button id="hR">Reset</button></div>
+<div class="bars" id="hBars"></div>
+<p class="note">Teaching numbers, not course data. Add the same number to every score and the bars do not move.</p>
+</div>
+<ol class="loop" id="hLoop">
+<li><b>1. Exponentiate each score</b><span id="hL1"></span></li>
+<li><b>2. Add them up</b><span id="hL2"></span></li>
+<li><b>3. Divide each by the sum</b><span id="hL3"></span></li>
+</ol>
+</div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#onramp">On-ramp</a><a href="#logits">Logits</a><a href="#softmax">Softmax</a><a href="#shift">Only gaps</a><a href="#ce">Cross-entropy</a><a href="#mse">Squared error?</a><a href="#grad">Gradient</a><a href="#stable">Stable softmax</a><a href="#temp">Temperature</a><a href="#ls">Label smoothing</a><a href="#nll">Gaussian NLL</a><a href="#alike">Looks alike</a><a href="#code">Code it</a><a href="#drill">Drills</a><a href="#exam">Exam list</a>
+</nav>
+
+<!-- ON-RAMP -->
+<section class="band" id="onramp"><div class="in">
+<h2>On-ramp: four tools you need first</h2>
+<p class="why"><b>Why it matters:</b> every formula on this page is built from the exponential, the logarithm, a sum, and a slope. If these feel solid, the rest reads as bookkeeping.</p>
+<div class="two">
+<div>
+<h3>1. The exponential, e<sup>x</sup></h3>
+<p><b>e</b> ≈ 2.718 is a fixed number. <b>e<sup>x</sup></b> (also written exp(x)) means "multiply e by itself x times", extended to any real x. It is always positive. It grows fast on the right and shrinks toward 0 (never reaching it) on the left. e<sup>0</sup> = 1.</p>
+<table class="stack"><thead><tr><th>x</th><th class="n">−2</th><th class="n">−1</th><th class="n">0</th><th class="n">1</th><th class="n">2</th></tr></thead><tbody>
+<tr><td data-l="x">e<sup>x</sup></td><td class="n" data-l="−2">0.135 ≈ 1/7</td><td class="n" data-l="−1">0.368</td><td class="n" data-l="0">1</td><td class="n" data-l="1">2.718</td><td class="n" data-l="2">7.389 ≈ 7</td></tr>
+</tbody></table>
+<p>The exam rounds e² ≈ 7 and e⁻² ≈ 1/7. Also e<sup>a+b</sup> = e<sup>a</sup>·e<sup>b</sup> and e<sup>−a</sup> = 1/e<sup>a</sup>.</p>
+<h3>2. The natural log, ln</h3>
+<p><b>ln</b> undoes exp: ln(e<sup>x</sup>) = x. So ln 1 = 0, ln e = 1, ln 2 ≈ 0.693, ln 10 ≈ 2.303. It only accepts positive inputs. Three rules do almost all the work here:</p>
+<code class="eq">ln(a·b) = ln a + ln b        (a product becomes a sum)
+ln(1/a) = −ln a             (so −ln of a small number is large and positive)
+ln(a^n) = n·ln a</code>
+<p class="note">The lecture slides write "log"; in this course it means ln (base e). Base 2 gives "bits", base e gives "nats". Use ln.</p>
+</div>
+<div>
+<h3>3. Notation</h3>
+<ul>
+<li><b>K</b> = number of classes. <b>z</b> = the vector of K scores, z = (z₁, …, z<sub>K</sub>), shape (K,). For a batch of N examples, shape (N, K).</li>
+<li><b>Σ<sub>k</sub> z<sub>k</sub></b> = z₁ + z₂ + … + z<sub>K</sub>.</li>
+<li>A <b>probability distribution</b> over K classes is K numbers that are each ≥ 0 and add to exactly 1.</li>
+<li>Classes are numbered 1…K on this page. Code counts from 0.</li>
+</ul>
+<h3>4. Slope tells you where the minimum is</h3>
+<p>The slope (derivative) of a curve is how fast it rises. At the bottom of a smooth bowl the slope is 0. So to find the lowest point, set the slope to 0 and solve. Slope rules used below: the slope of x<sup>n</sup> is n·x<sup>n−1</sup> (so x<sup>−2</sup> has slope −2x<sup>−3</sup>); the slope of ln x is 1/x; the slope of e<sup>x</sup> is e<sup>x</sup>.</p>
+<p><b>Notation.</b> dL/dz is the slope of L as z changes. When L has several inputs, ∂L/∂z<sub>k</sub> (curly ∂, read "partial") means the same slope with only z<sub>k</sub> moving and the others held still. <b>Chain rule</b>: if L depends on q and q depends on z, then dL/dz = (dL/dq)·(dq/dz). Multiply the slopes along the chain.</p>
+<div class="w">
+<h3 style="margin-top:0">Try exp and ln</h3>
+<label class="sl">x<input type="range" id="xX" min="-4" max="4" step="0.5" value="1"><output id="xXo">1</output></label>
+<div class="read"><div>e<sup>x</sup><b id="xE" class="t">2.718</b></div><div>1 / e<sup>x</sup><b id="xI">0.368</b></div><div>ln(e<sup>x</sup>)<b id="xL">1</b></div></div>
+<div class="bars"><div class="bar"><span>e<sup>x</sup> (bar)</span><i id="xB"></i><em id="xBo"></em></div></div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- LOGITS -->
+<section class="band" id="logits"><div class="in">
+<h2>A classifier outputs scores called logits</h2>
+<p class="why"><b>Use case:</b> the transit app wants to know if bus 42 is <i>on time</i>, <i>a bit late</i> or <i>very late</i> from a camera photo. The network ends in one number per answer. Those numbers are called <b>logits</b>.</p>
+<div class="flow" role="group" aria-label="Order of actions from photo to loss">
+<div class="fb"><b><span class="k">1</span>Photo</b>pixels of the bus at the stop</div><div class="fa">→</div>
+<div class="fb"><b><span class="k">2</span>Network</b>last layer gives K scores<code>z shape (K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">3</span>Softmax</b>scores become probabilities<code>q shape (K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">4</span>Cross-entropy</b>compare q with the true answer<code>one number</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">5</span>Update</b>change the weights to lower it</div>
+</div>
+<div class="two">
+<div>
+<p>A logit is any real number: positive, negative, tiny or huge. Bigger means "the network leans more toward this class". Its size has no fixed meaning by itself. There is one logit per class, so K classes means K logits.</p>
+<p><b>Why not read logits as probabilities?</b> A probability must be between 0 and 1, and all K must add to 1. Raw scores break both rules. Drag them and watch the checks fail.</p>
+<p><b>The goal:</b> turn z (any real numbers) into q (a probability distribution) so that a bigger score still means a bigger probability. That function is softmax.</p>
+</div>
+<div class="w">
+<div id="lgSl" data-names="on time,a bit late,very late" data-init="2.5,-1,0.5" data-min="-6" data-max="8" data-step="0.5"></div>
+<table class="mini"><thead><tr><th>Test for a probability</th><th>Result</th></tr></thead><tbody id="lgTbl"></tbody></table>
+</div>
+</div>
+</div></section>
+
+<!-- SOFTMAX -->
+<section class="band" id="softmax"><div class="in">
+<h2>Softmax: exp, sum, divide</h2>
+<p class="why"><b>Use case:</b> the app needs to say "70% on time, 25% a bit late, 5% very late", numbers a human can read and a loss can score. Softmax produces exactly that from the logits.</p>
+<div class="flow" role="group" aria-label="Softmax steps">
+<div class="fb"><b><span class="k">1</span>Exponentiate</b>e<sup>z<sub>k</sub></sup> for each class<code>(K,) → (K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">2</span>Sum</b>S = e<sup>z₁</sup> + … + e<sup>z<sub>K</sub></sup><code>(K,) → one number</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">3</span>Divide</b>q<sub>k</sub> = e<sup>z<sub>k</sub></sup> / S<code>(K,) → (K,)</code></div>
+</div>
+<div class="two">
+<div>
+<h3>Minimum rules</h3>
+<code class="eq">q_k = exp(z_k) / Σ_j exp(z_j)       q shape (K,)</code>
+<p><b>q<sub>k</sub></b> = probability the model gives class k. <b>z<sub>k</sub></b> = its logit. <b>Σ<sub>j</sub></b> = add over all K classes (j is just a counter). Every q<sub>k</sub> is positive, and they add to exactly 1 because each is a share of the same total S.</p>
+<h3>Worked example, every step</h3>
+<p>z = (2, 0, −1).</p>
+<ol>
+<li>Exponentiate: e² ≈ 7.39, e⁰ = 1, e⁻¹ ≈ 0.37.</li>
+<li>Sum: 7.39 + 1 + 0.37 = 8.76.</li>
+<li>Divide: 7.39/8.76 ≈ 0.84, 1/8.76 ≈ 0.11, 0.37/8.76 ≈ 0.04.</li>
+</ol>
+<p>Check: 0.84 + 0.11 + 0.04 = 0.99 (rounding), the true sum is 1. Order preserved: biggest score, biggest probability.</p>
+<h3>Why exp, and not something simpler?</h3>
+<ul>
+<li><b>Always positive</b>, so no negative probabilities, even for negative logits.</li>
+<li><b>Order-preserving</b>: a bigger z gives a bigger e<sup>z</sup>.</li>
+<li><b>Gaps become ratios</b>: q<sub>i</sub>/q<sub>j</sub> = e<sup>z<sub>i</sub> − z<sub>j</sub></sup>. A gap of 2 means "7 times as likely", a gap of 0 means "equally likely". The network learns gaps.</li>
+</ul>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Step through it</h3>
+<div id="stSl" data-names="on time,a bit late,very late" data-init="2,0,-1" data-min="-6" data-max="8" data-step="0.5"></div>
+<div class="row"><button id="stBack">Back</button><button id="stFwd">Step forward</button><button id="stAll">Show all</button><span class="note" id="stNote"></span></div>
+<div class="scroll"><table class="mini"><thead><tr><th>Class</th><th class="n">z</th><th class="n" id="stH1">1. e^z</th><th class="n" id="stH3">3. q = e^z / S</th></tr></thead><tbody id="stTbl"></tbody><tfoot><tr><td>Sum</td><td></td><td class="n" id="stS"></td><td class="n" id="stQ"></td></tr></tfoot></table></div>
+<div class="bars" id="stBars"></div>
+</div>
+</div>
+<h3>Alternatives, shown side by side</h3>
+<p class="lead">Why not divide each score by the total, or square it? Same logits z = (2.5, −1, 0.5), three recipes:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Recipe</th><th class="n">class 1</th><th class="n">class 2</th><th class="n">class 3</th><th>Verdict</th></tr></thead><tbody id="altTbl"></tbody></table></div>
+<p><b>Why the standard choice wins:</b> exp is the simple positive function that keeps the order and turns score gaps into probability ratios. The other recipes give negative "probabilities" or reorder the classes.</p>
+</div></section>
+
+<!-- SHIFT -->
+<section class="band" id="shift"><div class="in">
+<h2>Only the gaps between scores matter</h2>
+<p class="why"><b>Why it matters:</b> this single fact is the whole stable-softmax trick and also explains why logits have no meaning on their own.</p>
+<div class="two">
+<div>
+<p>Add the same constant c to every logit. Each e<sup>z+c</sup> equals e<sup>c</sup>·e<sup>z</sup>, so the top and the sum both pick up the same factor e<sup>c</sup>, and it cancels:</p>
+<code class="eq">e^(z_k + c)        e^c · e^(z_k)        e^(z_k)
+-------------  =  ----------------- =  ----------
+Σ_j e^(z_j + c)    e^c · Σ_j e^(z_j)    Σ_j e^(z_j)</code>
+<p>Differences stay the same: (z<sub>i</sub> + c) − (z<sub>j</sub> + c) = z<sub>i</sub> − z<sub>j</sub>. Slide c. The exponentials change a lot. The probabilities do not.</p>
+<p class="note">Multiplying by a constant is different: it changes the gaps. That is temperature (below).</p>
+</div>
+<div class="w">
+<label class="sl">Add c to all<input type="range" id="shC" min="-6" max="6" step="1" value="0"><output id="shCo">0</output></label>
+<div class="scroll"><table class="mini"><thead><tr><th>Class</th><th class="n">z + c</th><th class="n">e^(z + c)</th><th class="n">q</th></tr></thead><tbody id="shTbl"></tbody></table></div>
+<div class="bars" id="shBars"></div>
+<p class="note">Base scores (2, 0, −1). Teaching numbers.</p>
+</div>
+</div>
+</div></section>
+
+<!-- CROSS-ENTROPY -->
+<section class="band" id="ce"><div class="in">
+<h2>Cross-entropy: how surprised is the model by the truth?</h2>
+<p class="why"><b>Use case:</b> the model said 70% on time, 25% a bit late, 5% very late. The bus turns out to be very late. We need one number that is small when the model expected the truth and large when it did not, so gradient descent can push it down.</p>
+<div class="flow" role="group" aria-label="Cross-entropy steps">
+<div class="fb"><b><span class="k">1</span>Take q</b>softmax output<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">2</span>Pick the true class</b>q<sub>true</sub>, one entry<code>one number</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">3</span>Surprise</b>loss = −ln q<sub>true</sub><code>one number ≥ 0</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">4</span>Average</b>over the N examples in the batch<code>one number</code></div>
+</div>
+<div class="two">
+<div>
+<h3>Surprise = −ln p</h3>
+<p>If an event has probability p, being told it happened carries "surprise" −ln p. A sure thing (p = 1) gives 0. A rare thing gives a big number. The log is used because probabilities of independent events multiply while surprises should add (ln(a·b) = ln a + ln b).</p>
+<code class="eq">loss = − ln( q of the true class )</code>
+<div class="w">
+<label class="sl">p the model gave the truth<input type="range" id="ceP" min="0.01" max="1" step="0.01" value="0.3"><output id="cePo">0.30</output></label>
+<div class="chartbox"><svg class="ch" id="ceSvg" role="img" aria-label="Curve of surprise minus ln p against p"></svg></div>
+<div class="read"><div>surprise −ln p<b class="c" id="ceR">1.204</b></div><div>p<b id="ceRp">0.30</b></div></div>
+</div>
+</div>
+<div>
+<table class="stack"><thead><tr><th class="n">p given to truth</th><th class="n">loss −ln p</th><th>reading</th></tr></thead><tbody id="ceTbl"></tbody></table>
+<h3>Worked example</h3>
+<p>q = (0.5, 0.3, 0.2), the truth is class 2. Loss = −ln 0.3 = 1.204. (If the truth were class 3: −ln 0.2 = 1.609.) Back to the use case: the model gave the very late class 0.05, and it was very late, so loss = −ln 0.05 = ln 20 = ln 2 + ln 10 ≈ 0.69 + 2.30 ≈ 3.0. A model that had given it 0.70 would score −ln 0.70 ≈ 0.36.</p>
+<h3>Soft targets: the general formula</h3>
+<p>Write the truth as a vector y (shape (K,)). One-hot means 1 on the true class, 0 elsewhere. A soft target spreads the weight (label smoothing, below). The loss is</p>
+<code class="eq">CE(y, q) = − Σ_k y_k · ln q_k</code>
+<p>With a one-hot y only the true class survives, so CE = −ln q<sub>true</sub>. With y = (0.1, 0.8, 0.1) and q = (0.5, 0.3, 0.2):</p>
+<code class="eq">−( 0.1·ln 0.5 + 0.8·ln 0.3 + 0.1·ln 0.2 )
+= −( 0.1·(−0.693) + 0.8·(−1.204) + 0.1·(−1.609) )
+= 0.069 + 0.963 + 0.161 = 1.193</code>
+</div>
+</div>
+<h3>Bridge: entropy and why CE can't go below it</h3>
+<p><b>Entropy</b> of a target y is its average surprise: H(y) = −Σ<sub>k</sub> y<sub>k</sub> ln y<sub>k</sub>. It is the best CE any prediction can reach for that target. For a one-hot y it is 0: the entries with y<sub>k</sub> = 0 give 0·ln 0, which is defined as 0 (the limit), and the 1 entry gives 1·ln 1 = 0. For a soft y it is above 0. CE(y, q) ≥ H(y), with equality only when q = y. (The extra gap is called KL divergence; the lecture covers it, this page does not need it.) Below, the target is fixed at y = (0.6, 0.3, 0.1). Move the logits of q and try to get the CE bar down to the entropy bar.</p>
+<div class="two">
+<div class="w">
+<div id="enSl" data-names="logit 1,logit 2,logit 3" data-init="0,0,0" data-min="-4" data-max="4" data-step="any"></div>
+<div class="row"><button id="enBtn">Set q = y</button></div>
+</div>
+<div>
+<div class="bars" id="enBars"></div>
+<div class="read"><div>entropy H(y)<b class="t" id="enH"></b></div><div>CE(y, q)<b class="c" id="enC"></b></div><div>gap CE − H<b id="enG"></b></div></div>
+<p class="note">Teaching numbers. When q = y the gap is 0: no prediction beats the truth's own entropy.</p>
+</div>
+</div>
+</div></section>
+
+<!-- MSE -->
+<section class="band" id="mse"><div class="in">
+<h2>Alternative: squared error on the probabilities</h2>
+<p class="why"><b>Use case:</b> a student asks "why not just compare q with y using squared error, as in regression?" You can. It trains badly exactly when the model is confidently wrong.</p>
+<div class="two">
+<div>
+<p>Two classes, true class 1. Let <b>g</b> = z₁ − z₂ be the logit gap (true minus other). Softmax of two scores depends only on the gap (the shift section), and the probability of the true class is</p>
+<code class="eq">q = e^g / (e^g + 1) = 1 / (1 + e^(−g))</code>
+<p>Compare two losses and how hard each one pulls on g (its slope, the gradient). Chain rule, one step at a time. First the slope of q:</p>
+<code class="eq">dq/dg = e^(−g) / (1 + e^(−g))² = q · (1 − q)       (because 1 − q = e^(−g) / (1 + e^(−g)))</code>
+<code class="eq">cross-entropy   L = −ln q
+  dL/dq = −1/q,   so dL/dg = (−1/q) · q(1 − q) = −(1 − q)
+squared error   L = (1−q)² + (0−(1−q))² = 2(1−q)²
+  dL/dq = −4(1 − q),   so dL/dg = −4(1 − q) · q(1 − q) = −4·q·(1 − q)²</code>
+<p>The squared-error slope has a factor q. When the model is confident and wrong, q ≈ 0, so the slope ≈ 0: the loss is large but the push to fix it vanishes. The cross-entropy slope tends to −1: the push stays strong exactly when it is needed.</p>
+<p><b>Why the standard choice wins:</b> cross-entropy keeps a strong gradient when the model is badly wrong; squared error on probabilities goes quiet there.</p>
+</div>
+<div class="w">
+<label class="sl">Logit gap g<input type="range" id="msZ" min="-8" max="8" step="0.5" value="-5"><output id="msZo">−5</output></label>
+<div class="chartbox"><svg class="ch" id="msLoss" role="img" aria-label="Loss against logit gap for cross-entropy and squared error"></svg></div>
+<div class="chartbox"><svg class="ch" id="msGrad" role="img" aria-label="Size of the slope against logit gap for cross-entropy and squared error"></svg></div>
+<div class="read"><div>q (true class)<b id="msQ"></b></div><div>CE slope<b class="t" id="msGc"></b></div><div>squared-error slope<b class="c" id="msGs"></b></div></div>
+</div>
+</div>
+<div class="scroll"><table class="stack"><thead><tr><th class="n">g</th><th class="n">q</th><th class="n">CE loss</th><th class="n">CE slope</th><th class="n">squared-error loss</th><th class="n">squared-error slope</th></tr></thead><tbody id="msTbl"></tbody></table></div>
+<p class="note">Teaching numbers. q = 1/(1 + e<sup>−g</sup>) is the two-class softmax. The function has a name, the sigmoid, which the Looks-alike box under Gaussian NLL separates from the spread σ.</p>
+</div></section>
+
+<!-- GRADIENT -->
+<section class="band" id="grad"><div class="in">
+<h2>The gradient of cross-entropy on the logits is q − y</h2>
+<p class="why"><b>Why it matters:</b> this is what backprop starts from. With softmax plus cross-entropy, the error signal for each logit is its probability minus its target.</p>
+<div class="two">
+<div>
+<code class="eq">∂L/∂z_k = q_k − y_k          shape (K,)</code>
+<p><b>∂L/∂z<sub>k</sub></b> = how much the loss changes if logit k goes up a little. Read it as: wrong-class logits are pushed down by their probability, the true-class logit is pushed up by the probability it is missing (1 − q<sub>true</sub>). The entries add to 0 because q and y each add to 1.</p>
+<h3>Where it comes from, three lines</h3>
+<code class="eq">L = −Σ_j y_j ln q_j,   ln q_j = z_j − lse(z),   lse(z) = ln Σ_i e^(z_i)
+L = −Σ_j y_j z_j + lse(z)                     (because Σ_j y_j = 1)
+∂L/∂z_k = −y_k + e^(z_k) / Σ_i e^(z_i) = −y_k + q_k      (chain rule on the ln)</code>
+<h3>Worked example</h3>
+<p>z = (1, 0, −1), true class 2 so y = (0, 1, 0). Exponentials: 2.718, 1, 0.368; sum 4.086. So q = (0.665, 0.245, 0.090).</p>
+<code class="eq">q − y = (0.665 − 0, 0.245 − 1, 0.090 − 0) = (0.665, −0.755, 0.090)</code>
+<p>The sign of −0.755 says "raise logit 2". Sum check: 0.665 − 0.755 + 0.090 = 0.</p>
+</div>
+<div class="w">
+<div id="grSl" data-names="z1,z2,z3" data-init="1,0,-1" data-min="-5" data-max="5" data-step="0.5"></div>
+<div class="row" id="grTrue" role="group" aria-label="True class"></div>
+<div class="scroll"><table class="mini"><thead><tr><th>Class</th><th class="n">q</th><th class="n">y</th><th class="n">q − y</th><th class="n">measured slope</th></tr></thead><tbody id="grTbl"></tbody></table></div>
+<p class="note">"Measured slope" nudges z<sub>k</sub> by 0.0001 and recomputes the loss, so you can see q − y is the real slope.</p>
+</div>
+</div>
+</div></section>
+
+<!-- STABLE -->
+<section class="band" id="stable"><div class="in">
+<h2>Stable softmax: subtract the max first</h2>
+<p class="why"><b>Use case:</b> the camera network is very sure and outputs a logit of 1000. Computer numbers have a largest size. e<sup>1000</sup> is past it, so the computer stores "Infinity", and then Infinity/Infinity is NaN ("not a number"). The whole training run dies.</p>
+<div class="flow" role="group" aria-label="Stable softmax steps">
+<div class="fb"><b><span class="k">1</span>Find the max</b>m = max<sub>k</sub> z<sub>k</sub><code>(K,) → one number</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">2</span>Subtract it</b>s<sub>k</sub> = z<sub>k</sub> − m<code>(K,) → (K,), all ≤ 0</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">3</span>Exponentiate</b>e<sup>s<sub>k</sub></sup>, all in (0, 1]<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">4</span>Sum</b>S = Σ e<sup>s<sub>k</sub></sup>, at least 1<code>one number</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">5</span>Divide</b>q<sub>k</sub> = e<sup>s<sub>k</sub></sup>/S<code>(K,)</code></div>
+</div>
+<div class="two">
+<div>
+<p>This is legal because only gaps matter (the "shift" section): subtracting m is adding c = −m. After the subtraction the biggest entry is e⁰ = 1, so nothing can overflow, and the sum is at least 1, so the division is safe.</p>
+<h3>Worked example</h3>
+<p>z = (3, 1, 2). m = 3. s = (0, −2, −1). Exponentials: 1, 0.14 (e⁻² ≈ 1/7), 0.37. Sum = 1.51. Dividing the rounded numbers: 1/1.51 ≈ 0.662, 0.14/1.51 ≈ 0.093, 0.37/1.51 ≈ 0.245. With exact exponentials the answer is q = (0.665, 0.090, 0.245); the small gap is the rounding of e⁻².</p>
+<p><b>Fraction route for hand work.</b> With e⁻² ≈ 1/7, multiply the top and bottom of every fraction by 7. Take z = (3, 3, 1): s = (0, 0, −2), terms (1, 1, 1/7), times 7 gives (7, 7, 1) with sum 15, so q ≈ (7/15, 7/15, 1/15) ≈ (0.47, 0.47, 0.07). Exact exponentials give (0.468, 0.468, 0.063).</p>
+<h3>When every logit is negative</h3>
+<p>z = (−3, −5, −4). m = <b>−3</b> (the max is the least negative). s = z − m = z + 3 = (0, −2, −1). Subtracting a negative number adds it. The result is the same as above, because the gaps are the same. The shifted values are still all ≤ 0 with a 0 at the top.</p>
+<h3>Alternatives that fail</h3>
+<ul>
+<li><b>No subtraction</b>: overflows for large positive z, and underflows to 0/0 for large negative z. Try presets 1 and 3.</li>
+<li><b>Subtract the min</b>: makes everything ≥ 0, so a big range still overflows. Try preset 4.</li>
+</ul>
+<p><b>Why the standard choice wins:</b> subtracting the max puts the top term at exactly 1, so the sum is at least 1, and nothing overflows or divides by 0.</p>
+<h3>Log-sum-exp in one line</h3>
+<code class="eq">logsumexp(z) = m + ln Σ_k e^(z_k − m)        (a number, safe)
+ln q_k = z_k − logsumexp(z)
+CE with true class t:  loss = logsumexp(z) − z_t</code>
+<p>The last line is −ln q<sub>t</sub> written without ever forming q, so a tiny q can not turn into ln 0. <span class="flag">Beyond lectures</span> (the lecture calls logsumexp a smooth max; the stability use is extra).</p>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Break it, then fix it</h3>
+<div class="row" id="sbPre" role="group" aria-label="Presets"></div>
+<div class="row" id="sbIn"></div>
+<div class="row"><button id="sb32" class="on">float32 (PyTorch default)</button><button id="sb64">float64</button></div>
+<div class="scroll"><table class="mini"><thead><tr><th>Step</th><th>Without the trick</th><th>Subtract the max</th><th>Subtract the min (wrong)</th></tr></thead><tbody id="sbTbl"></tbody></table></div>
+<p class="note" id="sbNote"></p>
+<h4 style="margin:1em 0 .2em">Why log-sum-exp: ln(softmax) in float32</h4>
+<p class="note">Scores (0, −200), true class 2. The honest loss is about 200.</p>
+<div class="scroll"><table class="mini"><tbody id="lseTbl"></tbody></table></div>
+</div>
+</div>
+</div></section>
+
+<!-- TEMPERATURE -->
+<section class="band" id="temp"><div class="in">
+<h2>Temperature: one knob for how sure softmax sounds</h2>
+<p class="why"><b>Use case:</b> the transit app's chatbot picks its next word from a probability list. If it always takes the top word it repeats itself. If it samples evenly from everything it babbles. A temperature T sets the dial between those.</p>
+<div class="flow" role="group" aria-label="Temperature steps">
+<div class="fb"><b><span class="k">1</span>Logits</b>z<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">2</span>Divide by T</b>z / T, with T &gt; 0<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">3</span>Softmax</b>q = softmax(z / T)<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">4</span>Use q</b>sample a word, or teach a student<code>(K,)</code></div>
+</div>
+<div class="two">
+<div>
+<code class="eq">q_k(T) = exp(z_k / T) / Σ_j exp(z_j / T)         T &gt; 0</code>
+<p><b>T</b> = temperature, a positive number you choose. T = 1 is plain softmax. Dividing by T multiplies every gap by 1/T. Small T widens the gaps (sharper). Large T shrinks them (flatter). The ranking never changes for T &gt; 0.</p>
+<h3>Worked example</h3>
+<p>z = (4, 2, 0). Compare T = 1 and T = 2.</p>
+<ul>
+<li>T = 1: e⁴ = 54.6, e² = 7.39, e⁰ = 1. Sum 62.99. q = (0.867, 0.117, 0.016).</li>
+<li>T = 2: z/T = (2, 1, 0). e² = 7.39, e¹ = 2.72, 1. Sum 11.11. q = (0.665, 0.245, 0.090).</li>
+</ul>
+<p>Higher T, flatter q.</p>
+<h3>The two limits</h3>
+<ul>
+<li><b>T → 0⁺</b> (T shrinks toward 0 from above): gaps blow up, the top logit takes everything. q becomes <b>one-hot on the max</b>. If the top is tied, the winners <b>split evenly</b>: z = (3, 3, 0) gives (½, ½, 0).</li>
+<li><b>T → ∞</b>: all z/T → 0, every e⁰ = 1, so q becomes <b>uniform, 1/K</b> each.</li>
+</ul>
+<h3>Where it is used</h3>
+<ul>
+<li><b>Sampling text</b>: low T for safe, repeatable words; high T for variety. T → 0 is "always pick the top word".</li>
+<li><span class="flag">Beyond lectures</span> <b>Distillation</b>: a teacher's softened (T &gt; 1) outputs show which wrong classes are almost right, and a smaller student learns from them.</li>
+<li><span class="flag">Beyond lectures</span> <b>Contrastive learning</b>: similarity scores are divided by a temperature (for example 0.1) before a softmax, so the model must separate matches sharply.</li>
+</ul>
+</div>
+<div class="w">
+<div id="tSl" data-names="z1,z2,z3" data-init="4,2,0" data-min="-6" data-max="8" data-step="0.5"></div>
+<label class="sl">Temperature T<input type="range" id="tT" min="-1.3" max="1.3" step="0.02" value="0"><output id="tTo">1</output></label>
+<div class="row"><button id="tP1">T = 0.1</button><button id="tP2">T = 1</button><button id="tP3">T = 10</button><button id="tTie">Tie at the top</button></div>
+<div class="bars" id="tBars"></div>
+<div class="chartbox"><svg class="ch" id="tSvg" role="img" aria-label="Probability of each class against temperature on a log axis"></svg></div>
+<div class="read"><div>T = 0.01<b id="tL0"></b></div><div>T = 1000<b id="tLi"></b></div></div>
+<p class="note">Teaching numbers. The dotted line marks the current T (log scale).</p>
+</div>
+</div>
+</div></section>
+
+<!-- LABEL SMOOTHING -->
+<section class="band" id="ls"><div class="in">
+<h2>Label smoothing: don't ask for 100%</h2>
+<p class="why"><b>Use case:</b> the camera network trains on photos where some "very late" labels are plain wrong (a driver pulled over, a bad timestamp). If the target says "100% on this class" the network is rewarded for becoming fanatically sure, which makes it overconfident on new buses.</p>
+<div class="flow" role="group" aria-label="Label smoothing steps">
+<div class="fb"><b><span class="k">1</span>One-hot label</b>true class gets 1<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">2</span>Smooth it</b>take ε off the true class, share it among all K<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">3</span>Soft target y</b>entries add to 1<code>(K,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">4</span>CE(y, q)</b>−Σ y<sub>k</sub> ln q<sub>k</sub><code>one number</code></div>
+</div>
+<div class="two">
+<div>
+<h3>Why one-hot targets push logits toward infinity</h3>
+<p>With a one-hot y the loss is −ln q<sub>true</sub>. It reaches 0 only if q<sub>true</sub> = 1, and softmax gives exactly 1 only when the true logit is infinitely far above the others. Gradient q − y never reaches 0, so training keeps widening the gap forever. Define <b>g</b>, the logit gap: the true class has logit g and each of the other K − 1 classes has logit 0. Then q<sub>true</sub> = e<sup>g</sup> / (e<sup>g</sup> + K − 1) and the one-hot loss is −ln q<sub>true</sub> = ln(1 + (K − 1)·e<sup>−g</sup>). Slide g on the right and read the loss: it keeps shrinking but is never exactly 0.</p>
+<h3>The formula</h3>
+<code class="eq">y_k = (1 − ε)·1[k = true class] + ε/K          y shape (K,)</code>
+<p><b>ε</b> (epsilon) = how much belief to take away, between 0 and 1. <b>K</b> = number of classes. <b>1[k = true class]</b> is 1 for the true class and 0 for the others. Result: the true class gets 1 − ε + ε/K, every other class gets ε/K. They add to (1 − ε) + K·(ε/K) = 1.</p>
+<p class="note">Some books use ε/(K−1) for the other classes and 1 − ε for the true one. Same idea, slightly different numbers. This course (and PyTorch) uses ε/K.</p>
+<h3>Worked example</h3>
+<p>ε = 0.2, K = 4, true class 2. Others: 0.2/4 = 0.05. True class: 0.8 + 0.05 = 0.85. So y = (0.05, 0.85, 0.05, 0.05). Sum = 1.00.</p>
+<h3>What the loss does now</h3>
+<p>The best prediction is q = y. In this setup q<sub>true</sub> / q<sub>other</sub> = e<sup>g</sup>, so matching y needs e<sup>g*</sup> = y<sub>true</sub> / y<sub>other</sub>, a finite gap <b>g*</b> = ln(y<sub>true</sub> / y<sub>other</sub>). Beyond that, a larger gap raises the loss. The floor of the loss is the entropy H(y), above 0. <b>Why the standard choice wins:</b> a target the model can actually hit stops the logits from running away.</p>
+</div>
+<div class="w">
+<label class="sl">ε<input type="range" id="lsE" min="0" max="0.5" step="0.05" value="0.2"><output id="lsEo">0.20</output></label>
+<label class="sl">K classes<input type="range" id="lsK" min="2" max="8" step="1" value="4"><output id="lsKo">4</output></label>
+<div class="row" id="lsTrue" role="group" aria-label="True class"></div>
+<div class="bars" id="lsBars"></div>
+<div class="read"><div>sum of y<b id="lsSum"></b></div></div>
+<label class="sl">True-class logit gap g<input type="range" id="lsG" min="0" max="14" step="0.5" value="3"><output id="lsGo">3</output></label>
+<div class="chartbox"><svg class="ch" id="lsSvg" role="img" aria-label="Loss against logit gap for one-hot and smoothed targets"></svg></div>
+<div class="read"><div>q true<b id="lsQ"></b></div><div>loss, one-hot<b class="c" id="lsL1"></b></div><div>loss, smoothed<b class="t" id="lsL2"></b></div><div>best gap g*<b id="lsGs"></b></div><div>floor H(y)<b id="lsH"></b></div></div>
+<p class="note">Setup: the true class has logit g, every other logit is 0. Teaching numbers.</p>
+</div>
+</div>
+<div class="diff"><h4>Looks alike: temperature vs label smoothing</h4>
+<p><b>Temperature</b> changes the <b>prediction</b>: it rescales the logits before softmax, at test time or in distillation. <b>Label smoothing</b> changes the <b>target</b>: it softens y during training. Test: "does it touch the logits z or the label vector y?"</p></div>
+</div></section>
+
+<!-- GAUSSIAN NLL -->
+<section class="band" id="nll"><div class="in">
+<h2>Gaussian NLL: predict the lateness and how unsure</h2>
+<p class="why"><b>Use case:</b> classification picks a bin. The app also wants a number: "bus 42 is 6 minutes late, give or take 2". Let the network output two numbers per bus: a guess μ (mu) and a spread σ (sigma). Then train both with one loss.</p>
+<div class="flow" role="group" aria-label="Gaussian NLL steps">
+<div class="fb"><b><span class="k">1</span>Network</b>outputs μ and σ &gt; 0<code>(N,) and (N,)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">2</span>Bell curve</b>centered at μ, width σ<code>density p(y)</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">3</span>Look up the true y</b>how likely is the real lateness?<code>one number per bus</code></div><div class="fa">→</div>
+<div class="fb"><b><span class="k">4</span>−ln p(y)</b>loss, minimize<code>one number per bus</code></div>
+</div>
+<div class="two">
+<div>
+<h3>From the density to the loss, every step</h3>
+<p><b>Gaussian density</b> (bell curve) with mean μ and standard deviation σ: how likely each value of y is.</p>
+<code class="eq">p(y) = 1/(σ·√(2π)) · exp( −(y − μ)² / (2σ²) )</code>
+<p>We want p(y) large for the true y, so minimize −ln p(y).</p>
+<code class="eq">−ln p(y) = −ln[ 1/(σ·√(2π)) ] − ln[ exp(−(y−μ)²/(2σ²)) ]       (ln of a product is a sum)
+         = ln σ + ln √(2π) + (y − μ)²/(2σ²)                   (−ln(1/a) = ln a; ln exp = identity)
+         = ln σ + ½ ln 2π + (y − μ)²/(2σ²)                    (ln √a = ½ ln a)</code>
+<p>The term ½ ln 2π is a fixed number, the same for every μ and σ, so it changes nothing about the best μ and σ. Drop it. The course loss is</p>
+<code class="eq">L = ln σ + (y − μ)² / (2σ²)         one number per example</code>
+<h3>Worked example</h3>
+<p>μ = 2, σ = 0.5, y = 3. Miss d = y − μ = 1. ln 0.5 = −0.693. d²/(2σ²) = 1/(2·0.25) = 2. L = −0.693 + 2 = <b>1.307</b>.</p>
+<h3>Best σ for a fixed miss</h3>
+<p>Let d = |y − μ| be the miss. L(σ) = ln σ + d²/(2σ²). Set the slope to 0:</p>
+<code class="eq">d²/(2σ²) = (d²/2)·σ⁻²,  slope (d²/2)·(−2σ⁻³) = −d²/σ³;   slope of ln σ = 1/σ
+dL/dσ = 1/σ − d²/σ³ = 0
+1/σ = d²/σ³        multiply both sides by σ³
+σ² = d²            so σ = d = |y − μ|  (σ must be positive)
+L at the best σ:  ln d + d²/(2d²) = ln d + ½</code>
+<p>This needs d &gt; 0. If the guess is perfect (y = μ exactly), L = ln σ falls without limit as σ → 0, so there is no best σ (L → −∞). <span class="flag">Beyond lectures</span> Real code keeps σ above a small floor for this reason.</p>
+<p>L can be negative, for example ln d + ½ with d = 0.5 gives −0.19. That is fine: p(y) is a density, not a probability, and it exceeds 1 when σ is small, so −ln p(y) is below 0.</p>
+<p>So the best spread is exactly the size of the miss. The number is huge when the miss is large: "I was far off, so I should have said I was unsure". Variance form: with v = σ², L = ½ ln v + d²/(2v) and the best v = d² = miss².</p>
+</div>
+<div class="w">
+<label class="sl">miss d = |y − μ|<input type="range" id="nlD" min="0.5" max="6" step="0.5" value="2"><output id="nlDo">2</output></label>
+<label class="sl">σ<input type="range" id="nlS" min="0.2" max="8" step="0.1" value="1"><output id="nlSo">1.0</output></label>
+<div class="chartbox"><svg class="ch" id="nlSvg" role="img" aria-label="Loss against sigma for a fixed miss, with and without the ln sigma term"></svg></div>
+<div class="read"><div>L at this σ<b class="t" id="nlL"></b></div><div>slope 1/σ − d²/σ³<b id="nlG"></b></div><div>best σ = d<b id="nlB"></b></div><div>L at best σ<b id="nlM"></b></div><div>without ln σ<b class="c" id="nlW"></b></div></div>
+<p class="note" id="nlNote"></p>
+</div>
+</div>
+<h3>Why the ln σ term is needed</h3>
+<p>Keep only the squared-miss part, d²/(2σ²) (dashed coral curve). It falls toward 0 as σ grows, so the network can "erase" every error just by announcing a huge σ. The ln σ term charges for that: it rises with σ and pulls the loss back up. Drag σ to the right and compare the two readouts.</p>
+<h3>Alternative: fixed σ versus learned σ</h3>
+<p>Fix σ = 1 and the loss becomes d²/2, plain squared error. It scores two buses by the miss alone and says nothing about confidence. The learned version lets the network be honest about which bus is hard.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Bus</th><th class="n">miss d</th><th class="n">fixed σ = 1: d²/2</th><th class="n">learned σ = d</th><th class="n">learned L = ln d + ½</th></tr></thead><tbody id="nlTbl"></tbody></table></div>
+<p class="note">Teaching numbers. The hard bus dominates the fixed-σ loss (8.0) but costs far less when the network admits it is unsure (1.886).</p>
+<p><b>Why the standard choice wins:</b> the learned σ gives an uncertainty for free, and the ln σ term stops it from running away.</p>
+<p class="note"><span class="flag">Beyond lectures</span>In practice networks often output ln σ (or ln v) and exponentiate, so σ stays positive.</p>
+<div class="diff"><h4>Looks alike: σ the spread vs σ(·) the sigmoid</h4>
+<p><b>σ</b> alone, or in ln σ, σ², 1/σ, is the standard deviation, a positive number. <b>σ(z)</b> with brackets is the sigmoid function 1/(1+e<sup>−z</sup>), which squashes any number into (0, 1). Test: does it have an argument in brackets?</p></div>
+</div></section>
+
+<!-- LOOKS ALIKE -->
+<section class="band" id="alike"><div class="in">
+<h2>Looks alike</h2>
+<div class="cards">
+<div class="diff"><h4>Temperature vs label smoothing</h4><p>Temperature divides the <b>logits</b> (the prediction). Label smoothing softens the <b>target vector</b>. Test: does it touch z or y?</p></div>
+<div class="diff"><h4>σ (spread) vs σ(·) (sigmoid)</h4><p>σ as a bare symbol: standard deviation, σ² is the variance. σ(z) with brackets: sigmoid. Test: brackets or not?</p></div>
+<div class="diff"><h4>K classes vs K-fold vs k-means K</h4><p><b>K classes</b>: length of the logit vector. <b>K-fold</b> cross-validation: the data is cut into K parts for evaluation. <b>k-means K</b>: number of clusters to find. Test: K counts outputs, data splits, or clusters?</p></div>
+<div class="diff"><h4>Logits vs probabilities</h4><p>Logits: any real numbers, one per class, before softmax. Probabilities: 0 to 1, add to 1, after softmax. Test: do they add to 1?</p></div>
+<div class="diff"><h4>Shift vs divide</h4><p>Adding c to every logit changes nothing (stable softmax). Dividing every logit by T changes everything (temperature). Test: plus or times?</p></div>
+<div class="diff"><h4>ln vs log₂</h4><p>This course writes −ln q, natural log, in nats. Information theory sometimes uses log₂, in bits. Test: the base of e, or 2?</p></div>
+</div>
+</div></section>
+
+<!-- CODE -->
+<section class="band" id="code"><div class="in">
+<h2>Code it</h2>
+<p class="why"><b>What the homework asks:</b> Assignment 1 has you write <code>softmax</code> and <code>softmax_stable</code> with no loops. Assignment 2 calls <code>F.cross_entropy(scores, y)</code> in its training loops. Below, every pattern is built from scratch so you know what that call does.</p>
+
+<h3>1. Stable softmax</h3>
+<p>A loop first, to see the idea. Then vectorized, which does all K numbers in one call, runs on the GPU, and works unchanged on a whole batch.</p>
+<div class="two">
+<div>
+<div class="codehead"><b>Pseudocode, shapes on every line</b><button data-copy="c1">Copy</button></div>
+<pre id="c1">z : scores                                  # (N, K)
+m = max over classes of z, keep the axis    # (N, 1)
+s = z - m                                   # (N, K)  (N,1) is stretched across K
+e = exp(s)                                  # (N, K)
+t = sum over classes of e, keep the axis    # (N, 1)
+q = e / t                                   # (N, K)  each row adds to 1</pre>
+</div>
+<div>
+<div class="codehead"><b>PyTorch, batched rows</b><button data-copy="c2">Copy</button></div>
+<pre id="c2">def stable_rows(z):                          # z: (N, K), one row per example
+    m = z.max(dim=1, keepdim=True).values    # (N, 1)
+    e = torch.exp(z - m)                     # (N, K)
+    return e / e.sum(dim=1, keepdim=True)    # (N, K)</pre>
+<p class="note">This is the batched cousin of Assignment 1's <code>softmax_stable</code>, which takes one vector and which you write yourself: apply the same five steps to a single (K,) vector.</p>
+</div>
+</div>
+<div class="codehead"><b>Loop version, for one vector</b><button data-copy="c3">Copy</button></div>
+<pre id="c3">def softmax_loop(x):                  # x: list of K floats
+    m = max(x)                        # one number
+    e = [math.exp(v - m) for v in x]  # K numbers
+    t = sum(e)                        # one number
+    return [v / t for v in e]         # K numbers</pre>
+<p class="note">The plain A1 <code>softmax</code> is the same without the <code>- m</code>. <code>keepdim=True</code> keeps the shape (N, 1) so that the division lines up row by row; without it the shapes would be (N,) against (N, K) and misalign.</p>
+
+<h3>2. Cross-entropy from scratch, with logsumexp</h3>
+<p>Picking the true-class score for every row at once uses <b>integer-array indexing</b>: <code>z[rows, y]</code> pairs row i with column y[i] and returns one number per row.</p>
+<div class="two">
+<div>
+<div class="codehead"><b>Pseudocode</b><button data-copy="c4">Copy</button></div>
+<pre id="c4">z : logits                        # (N, K)
+y : true class ids, 0..K-1        # (N,)
+lse = logsumexp(z over classes)   # (N,)   ln sum_k e^(z_k), max pulled out
+zt  = z[i, y[i]] for each row i   # (N,)   score of the true class
+l   = lse - zt                    # (N,)   = -ln q_true, per example
+loss = mean(l)                    # ()     one number</pre>
+</div>
+<div>
+<div class="codehead"><b>PyTorch</b><button data-copy="c5">Copy</button></div>
+<pre id="c5">def cross_entropy(z, y):                 # z: (N, K) float, y: (N,) long
+    lse = torch.logsumexp(z, dim=1)      # (N,)
+    zt = z[torch.arange(z.shape[0]), y]  # (N,)  rows 0..N-1, columns y
+    return (lse - zt).mean()             # ()</pre>
+</div>
+</div>
+<p><b>Why lse − zt?</b> −ln q<sub>t</sub> = −ln( e<sup>z<sub>t</sub></sup> / Σe<sup>z</sup> ) = ln Σe<sup>z</sup> − z<sub>t</sub>. Same value as <code>F.cross_entropy(z, y)</code>. Loop version of the indexing: <code>for i in range(N): zt[i] = z[i, y[i]]</code>; the vectorized <code>z[arange, y]</code> does all N in one call.</p>
+<div class="warn"><b>A common bug.</b> <code>nn.CrossEntropyLoss</code> and <code>F.cross_entropy</code> take <b>raw logits</b> and apply log-softmax inside. If you softmax first, the loss silently squashes your scores a second time. Live check, z = (2, 0, −1), true class 1:
+<div id="bugOut" class="prob"></div></div>
+
+<h3>3. Label-smoothing targets</h3>
+<div class="two">
+<div>
+<div class="codehead"><b>Pseudocode</b><button data-copy="c6">Copy</button></div>
+<pre id="c6">eps, K : numbers
+true : class ids                      # (N,)
+y = filled with eps / K               # (N, K)
+y[i, true[i]] += 1 - eps              # (N, K)  true class: 1 - eps + eps/K
+y.sum(over classes)                   # (N,)    all ones: check
+l = -sum_k y * log_softmax(z)         # (N,)    CE with a soft target
+loss = mean(l)                        # ()</pre>
+</div>
+<div>
+<div class="codehead"><b>PyTorch</b><button data-copy="c7">Copy</button></div>
+<pre id="c7">y = torch.full((N, K), eps / K)             # (N, K)
+y[torch.arange(N), true] += 1 - eps         # (N, K)
+logp = torch.log_softmax(z, dim=1)          # (N, K)
+loss = -(y * logp).sum(dim=1).mean()        # ()</pre>
+</div>
+</div>
+<p class="note"><span class="flag">Beyond lectures</span> The built-in route is <code>F.cross_entropy(z, y, label_smoothing=eps)</code>, which gives the same value. Temperature is one line: <code>q = torch.softmax(z / T, dim=-1)</code>.</p>
+
+<h3>4. Gaussian NLL in two lines</h3>
+<div class="two">
+<div>
+<div class="codehead"><b>Pseudocode</b><button data-copy="c8">Copy</button></div>
+<pre id="c8">mu, sigma, y : predictions and target   # each (N,), sigma &gt; 0
+l = ln(sigma) + (y - mu)^2 / (2*sigma^2) # (N,)
+loss = mean(l)                           # ()</pre>
+</div>
+<div>
+<div class="codehead"><b>PyTorch</b><button data-copy="c9">Copy</button></div>
+<pre id="c9">l = torch.log(sigma) + (y - mu)**2 / (2 * sigma**2)   # (N,)
+loss = l.mean()                                       # ()</pre>
+</div>
+</div>
+<p class="note"><span class="flag">Beyond lectures</span><code>F.gaussian_nll_loss(mu, y, var)</code> takes the variance v = σ², not σ, and uses ½·ln v + (y − μ)²/(2v), the same loss in variance form.</p>
+</div></section>
+
+<!-- DRILLS -->
+<section class="band" id="drill"><div class="in">
+<h2>Drills: new numbers every time</h2>
+<p class="why">Each drill makes a fresh problem. Type your answer (fractions like 1/3 are fine, vectors with commas), click Check, and the full solution appears. Two-decimal answers are accepted. Use e⁻¹ ≈ 0.37, e⁻² ≈ 1/7 ≈ 0.14, ln 2 ≈ 0.69.</p>
+<div id="dA" class="drill"></div>
+<div id="dB" class="drill"></div>
+<div id="dC" class="drill"></div>
+<div id="dD" class="drill"></div>
+</div></section>
+
+<section class="band" id="exam"><div class="in">
+<h2>Try these from the exam</h2>
+<p><b>F4, F5, F6, F7, F8, F9, F10</b></p>
+<p class="note">Files: <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code> (F4 to F10) and <code>Practice/Final_Exam_Practice_Questions/questions.md</code> (F4, F6, F7, F8, F10).</p>
+</div></section>
+
+<script src="app.js"></script>
+</body>
+</html>

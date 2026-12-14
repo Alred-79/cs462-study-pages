@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convolution by hand</title>
+<meta name="claude:search" content="Interactive page that teaches convolution from a grid of numbers. Slide a kernel by hand, count output sizes with padding and stride, count parameters for channels and 1x1 convolutions, do pooling and ReLU, and trace shapes through a small CNN. Includes PyTorch code and random drills with full worked solutions.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+.xrow{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-start;margin:.6em 0}
+.xrow.nowrap{flex-wrap:nowrap}
+.fg{margin:0}
+.fg figcaption{font-size:13px;color:var(--mute);margin-bottom:6px;max-width:26ch}
+.mx{--cs:clamp(30px,8.4vw,44px);display:inline-grid;gap:3px;vertical-align:top}
+.mx.sm{--cs:clamp(28px,7.4vw,38px)}
+.mx span{width:var(--cs);height:var(--cs);display:grid;place-items:center;font:600 14px var(--mono);background:var(--card);border-radius:5px;border:2px solid transparent;user-select:none;-webkit-user-select:none}
+.mx.o span,.mx.c1 span,.mx.c2 span,.mx.c3 span{cursor:pointer}
+.mx.k span{background:var(--tealbg);color:var(--teal)}
+.mx .pd{border:2px dashed var(--mute);background:transparent;color:var(--mute)}
+.mx .win{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.mx .win:not([style]){background:var(--tealbg)}
+.mx .cur{outline:3px solid var(--ink);outline-offset:-1px;font-weight:700}
+.mx .cur:not([style]){background:var(--teal);color:var(--bg)}
+.mx .cur2{outline:3px solid var(--coral);outline-offset:1px}
+.mx .done{border-color:var(--teal)}
+.mx .unk{color:var(--mute);background:transparent;border:2px dashed var(--rule)}
+.mx.tiny{--cs:20px;gap:2px}.mx.tiny span{font-size:11px;border-width:1px}
+.drag{touch-action:none;cursor:grab;display:inline-block}
+.drag:active{cursor:grabbing}
+.xprod{margin:.6em 0}
+.xl{font-size:15.5px;margin:.5em 0}
+.xsum{font:14.5px/1.6 var(--mono);background:var(--card);border-radius:8px;padding:8px 12px;margin:.4em 0;max-width:none;overflow-wrap:anywhere}
+.pg{display:grid;gap:4px;max-width:360px;margin:.4em 0}
+.pg div{border:1px solid var(--rule);border-radius:6px;text-align:center;padding:3px 2px;font:13px var(--mono)}
+.pg i{display:block;font-style:normal;color:var(--mute);font-size:12px}
+.pg b{display:block}
+.strip{display:grid;gap:2px;margin:6px 0}
+.strip span{display:grid;place-items:center;min-height:32px;background:var(--card);border-radius:4px;font:600 13px var(--mono);border:2px solid transparent}
+.strip .cur{background:var(--teal);color:var(--bg)}.strip .win{border-color:var(--teal);background:var(--tealbg)}
+.hero .fg figcaption{color:#cfe5e3}
+.hero .mx span{background:#ffffff1c;color:#fff}
+.hero .mx.k span{background:#ffffff33;color:#fff}
+.hero .mx .win{background:#ffffff40;border-color:#fff;box-shadow:none}
+.hero .mx .cur{background:#fff;color:var(--hero);outline:0}
+.hero .mx .pd{background:transparent;border-color:#ffffff77;color:#ffffffaa}
+.hero .mx .unk{background:transparent;color:#ffffff99;border-color:#ffffff44}
+.hero .mx .done{border-color:#ffffffaa}
+.hero .xsum{background:#ffffff1c}
+.hero .pg div{border-color:#ffffff44}.hero .pg i{color:#cfe5e3}
+.hero .note{color:#cfe5e3}
+ol.flow{list-style:none;padding:0;margin:.8em 0 1.2em;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:26px;counter-reset:f;max-width:none}
+ol.flow li{counter-increment:f;position:relative;background:var(--card);border-radius:10px;padding:10px 12px;font-size:14.5px;margin:0}
+ol.flow li::before{content:counter(f);display:inline-grid;place-items:center;width:24px;height:24px;border-radius:99px;background:var(--teal);color:var(--bg);font:700 13px var(--mono);margin-right:8px}
+ol.flow li:not(:last-child)::after{content:"\2192";position:absolute;right:-22px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:18px}
+@media(max-width:700px){ol.flow{grid-template-columns:minmax(0,1fr)}ol.flow li:not(:last-child)::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-24px;transform:translateX(-50%)}}
+.tin{font:16px var(--mono);min-height:44px;padding:0 8px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:5em}
+.tin.wide{width:9em}.tin.cell{width:100%;text-align:center;padding:0}
+select.tin{width:auto}
+.tl{display:inline-flex;gap:6px;align-items:center;margin:3px 12px 3px 0;font-size:14px;color:var(--mute)}
+.lc{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center}
+table.tr{min-width:660px}
+.ig{display:grid;gap:4px;margin:.3em 0 .8em}
+.okc{border-color:var(--teal);background:var(--tealbg)}.noc{border-color:var(--coral);background:var(--coralbg)}
+.stp{max-width:76ch;font-size:15px}
+.dr-fb{margin-top:.6em}
+.drill{background:var(--card);border-radius:12px;padding:14px 18px;margin:1em 0}
+.drill h3{margin-top:0}
+.q{font-size:17px;font-weight:600;max-width:70ch}
+.fs{border:1px solid var(--rule);border-radius:10px;padding:12px 16px;margin:1em 0}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:.8em 0}
+.cmp>div{border-radius:10px;padding:12px 14px;background:var(--card)}
+.cmp .no{background:var(--coralbg)}.cmp .yes{background:var(--tealbg)}
+.cmp h4{margin:0 0 .3em;font-size:15px}
+.cmp p{margin:.3em 0;font-size:15px}
+.two>*{min-width:0}
+.sym{width:100%;font-size:15px}
+.hero .loop li span{display:block}
+.flowwide{overflow-x:auto}
+#chSvg{overflow-x:auto}
+</style>
+</head>
+<body>
+<header class="band hero" id="top"><div class="in">
+<h1>Convolution by hand</h1>
+<p class="why">A bus-stop camera must count the people waiting, wherever in the frame they stand. Convolution is how a network looks for the same small pattern at every position. Press Step, or drag the window over the input, and watch one output number get built.</p>
+<div class="hgrid">
+<div id="hx"></div>
+<ol class="loop" aria-label="What one step does">
+<li><b>1. Place the window</b><span id="hl1"></span></li>
+<li><b>2. Multiply</b><span id="hl2"></span></li>
+<li><b>3. Add</b><span id="hl3"></span></li>
+<li><b>4. Write the number, slide on</b><span id="hl4"></span></li>
+</ol>
+</div>
+<p class="note">Teaching numbers, not course data. The kernel here is a 3×3 grid of weights; the output grid is Y = X ⋆ W, and Y[i, j] is one cell of it.</p>
+</div></header>
+<nav class="scroll" aria-label="Sections">
+<a href="#ramp">Numbers</a><a href="#why">Why convolve</a><a href="#slide">Slide a kernel</a><a href="#filters">Filters</a><a href="#pad">Padding and stride</a><a href="#chan">Channels</a><a href="#bias">Bias</a><a href="#pool">Pooling</a><a href="#relu">ReLU pipeline</a><a href="#one">1×1 conv</a><a href="#trace">Shape tracer</a><a href="#code">Code it</a><a href="#drills">Drills</a><a href="#exam">Exam</a>
+</nav>
+<main>
+
+<section class="band" id="ramp"><div class="in">
+<h2>A picture is a grid of numbers</h2>
+<p class="why"><b>Why it matters:</b> every layer below is arithmetic on these grids. If you can read an H×W×C block of numbers, the rest is bookkeeping.</p>
+<div class="two">
+<div>
+<h3>On-ramp</h3>
+<ul>
+<li>A <b>grayscale</b> image is one grid. Each cell (a pixel) is a brightness number.</li>
+<li>A <b>colour</b> image is three grids stacked, one for red, one for green, one for blue. Its shape is written <b>H×W×C</b>: height, width, channels. Grayscale has C = 1, colour has C = 3.</li>
+<li>To <b>multiply two grids cell by cell</b>, multiply the entries that sit in the same position, then add all the products into one number. That one number is what convolution produces at each position.</li>
+<li>A <b>parameter</b> is a number the network learns. Weights and biases are parameters. Counting them tells you how big a layer is.</li>
+<li>A <b>bias</b> is one extra learned number added to a sum.</li>
+<li>A <b>fully connected layer</b> (an MLP layer) has several <b>neurons</b>. Each neuron outputs a weighted sum of <i>every</i> input number plus its bias. With in inputs and out neurons that is in·out weights + out biases, so <b>in·out + out parameters</b>. Example: 4 inputs and 3 neurons give 4·3 + 3 = 15.</li>
+<li><b>ReLU</b> is max(0, x): negative numbers become 0, the rest stay. It is applied to every cell separately and has no parameters.</li>
+<li>⌊x⌋ (floor) means round down to a whole number: ⌊2.5⌋ = 2.</li>
+</ul>
+<p class="note">Teaching numbers, not course data. Brightness runs 0 (dark) to 9 (bright). The picture is a made-up 8×8 bus.</p>
+</div>
+<div><div id="imgw"></div></div>
+</div>
+</div></section>
+
+<section class="band" id="why"><div class="in">
+<h2>Why not a fully connected layer?</h2>
+<p class="why"><b>Why it matters:</b> the camera must count people anywhere in the frame. A fully connected layer on pixels has two problems: far too many weights, and nothing learned at one spot helps at another.</p>
+<ol class="flow" style="--n:3" aria-label="Two ideas">
+<li><b>Look at the pixels.</b> The input is a long list of numbers, one per pixel per colour.</li>
+<li><b>Locality.</b> A person is a small patch. Each neuron should look at a small neighbourhood only.</li>
+<li><b>Weight sharing.</b> Use the same few weights at every position, so a person is recognised anywhere.</li>
+</ol>
+<div class="two">
+<div>
+<h3>1. Reusing what was learned</h3>
+<p>Slide the person along a 12-pixel row. The fully connected neuron only ever saw a person at pixels 2 to 4, so it responds only there. One shared 3-weight kernel responds the same wherever the person is.</p>
+<div id="fcw"></div>
+</div>
+<div>
+<h3>2. How many weights?</h3>
+<p>Colour square image, H×W×3. A fully connected layer that returns a 16-channel map of the same height and width must connect every input number to every output number.</p>
+<label class="sl">Image side H<input type="range" id="parSide" min="20" max="200" step="10" value="100"><output id="parSideO">100</output></label>
+<div id="parOut"></div>
+</div>
+</div>
+<h3>Minimum rules</h3>
+<p><b>Fully connected</b> (an MLP on pixels): every output h[i, j] = Σ<sub>k,l</sub> W[i, j, k, l] · x[k, l] plus a bias. The weight table W has one entry for every pair (output position, input position).</p>
+<p><b>Convolution</b> keeps only two changes. <b>Locality</b>: h[i, j] depends only on x[i + a, j + b] with a and b inside a small window, so all other weights are 0. <b>Weight sharing</b>: the window weights V[a, b] are the same for every (i, j). Then h[i, j] = Σ<sub>a,b</sub> V[a, b] · x[i + a, j + b].</p>
+<div class="eq">fully connected:  h[i,j] = Σ_(k,l) W[i,j,k,l] · x[k,l]      (H·W·H·W weights)
+convolution:      h[i,j] = Σ_(a,b) V[a,b] · x[i+a, j+b]    (k·k weights, any image size)</div>
+<h3>Worked example</h3>
+<p>A 100×100 colour picture holds 100·100·3 = 30,000 numbers. Even one fully connected layer to just 1,000 neurons needs 30,000 · 1,000 + 1,000 = 30,001,000 parameters. A conv layer with 16 filters of size 3×3 on the same input needs 3·3·3·16 + 16 = 448, and that count does not grow when the picture gets bigger.</p>
+<div class="cmp">
+<div class="no"><h4>Alternative: flatten and connect everything</h4><p>Fails (see the slider): billions of weights at 100×100, and the neuron tuned to a person at pixels 2 to 4 is blind elsewhere.</p></div>
+<div class="yes"><h4>Standard choice: small shared kernel</h4><p>Wins because 3·3·3·16 + 16 = 448 weights cover every position, and a person is found wherever the kernel lands.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="slide"><div class="in">
+<h2>Cross-correlation: slide a kernel, one number at a time</h2>
+<p class="why"><b>Why it matters:</b> this single move, window times weights then add, is the entire inside of a conv layer. Everything else on this page is counting how many times it runs and how many numbers it uses.</p>
+<ol class="flow" style="--n:4" aria-label="One output cell">
+<li><b>Window.</b> Lay the kernel over a patch of the input the same size as the kernel.</li>
+<li><b>Multiply.</b> Multiply each input cell by the kernel cell on top of it.</li>
+<li><b>Add.</b> Add all the products into one number.</li>
+<li><b>Write.</b> Put it in the output cell for this position, then slide.</li>
+</ol>
+<p>Use the widget: <b>Step</b> moves to the next output cell, or <b>drag</b> across the input grid, or tap any output cell. The products and their sum are listed under the grids. Try stride 2, padding 1, and the Flip button. Flipping some kernels leaves the output unchanged or only negates it; choose the “Worked example 2×2” kernel to see Flip change the numbers.</p>
+<div id="sx"></div>
+<h3>Minimum rules</h3>
+<ul>
+<li>X is the input grid, W is the kernel (k×k weights the network learns), Y is the output grid.</li>
+<li>Y[i, j] = Σ<sub>a=0..k−1</sub> Σ<sub>b=0..k−1</sub> X[i·s + a, j·s + b] · W[a, b]. Here s is the stride (the step between windows, 1 unless stated).</li>
+<li>Written <b>Y = X ⋆ W</b>. The kernel is <b>not flipped</b>.</li>
+</ul>
+<h3>Worked example, every cell</h3>
+<p>X is 3×3 and W is 2×2, stride 1, no padding. Output side ⌊(3 + 0 − 2)/1⌋ + 1 = 2, so Y is 2×2.</p>
+<div class="xrow">
+<figure class="fg"><figcaption>X</figcaption><div class="mx " style="grid-template-columns:repeat(3,var(--cs))"><span>1</span><span>2</span><span>0</span><span>0</span><span>1</span><span>3</span><span>2</span><span>1</span><span>1</span></div></figure>
+<figure class="fg"><figcaption>W</figcaption><div class="mx k" style="grid-template-columns:repeat(2,var(--cs))"><span>1</span><span>−1</span><span>2</span><span>0</span></div></figure>
+<figure class="fg"><figcaption>Y = X ⋆ W</figcaption><div class="mx " style="grid-template-columns:repeat(2,var(--cs))"><span>−1</span><span>4</span><span>3</span><span>0</span></div></figure>
+</div>
+<p class="xsum">Y[0,0] = 1·1 + 2·(−1) + 0·2 + 1·0 = 1 − 2 + 0 + 0 = −1<br>
+Y[0,1] = 2·1 + 0·(−1) + 1·2 + 3·0 = 2 + 0 + 2 + 0 = 4<br>
+Y[1,0] = 0·1 + 1·(−1) + 2·2 + 1·0 = 0 − 1 + 4 + 0 = 3<br>
+Y[1,1] = 1·1 + 3·(−1) + 1·2 + 1·0 = 1 − 3 + 2 + 0 = 0</p>
+<h3>Alternatives</h3>
+<div class="cmp">
+<div class="no"><h4>Alternative: flip the kernel first (textbook convolution)</h4><p>Rotate W by 180° so it becomes [[0, 2], [−1, 1]], then do the same sliding sum. For the first cell: 1·0 + 2·2 + 0·(−1) + 1·1 = <b>5</b>, not −1. Press Flip in the widget to see every cell change.</p></div>
+<div class="yes"><h4>Standard in deep learning: no flip</h4><p>Wins because the weights are learned. A network that wants the flipped kernel just learns the flipped numbers, so flipping costs steps and buys nothing.</p></div>
+</div>
+<div class="diff"><h4>Looks alike: convolution and cross-correlation</h4><p>Math textbooks define convolution with the kernel flipped. Deep-learning layers called “convolution” skip the flip, which is really cross-correlation. <b>Test:</b> if flipping W by 180° leaves it unchanged, both give the same output. Otherwise they differ. This course always means no flip.</p></div>
+<h3>Drill</h3>
+<p>Hand cross-correlation, ReLU and pooling on random inputs is in the <a href="#drills">drills</a> below, after you have seen pooling and ReLU.</p>
+</div></section>
+
+<section class="band" id="filters"><div class="in">
+<h2>What a filter detects</h2>
+<p class="why"><b>Why it matters:</b> the bus-stop camera must find the outline of a person. A kernel is a tiny pattern, and its output is large exactly where the picture matches that pattern.</p>
+<div class="two">
+<div>
+<h3>Three kernels</h3>
+<div class="xrow">
+<figure class="fg"><figcaption>Vertical edge</figcaption><div class="mx k sm" style="grid-template-columns:repeat(3,var(--cs))"><span>−1</span><span>0</span><span>1</span><span>−2</span><span>0</span><span>2</span><span>−1</span><span>0</span><span>1</span></div></figure>
+<figure class="fg"><figcaption>Horizontal edge</figcaption><div class="mx k sm" style="grid-template-columns:repeat(3,var(--cs))"><span>−1</span><span>−2</span><span>−1</span><span>0</span><span>0</span><span>0</span><span>1</span><span>2</span><span>1</span></div></figure>
+<figure class="fg"><figcaption>Diagonal edge (Sobel)</figcaption><div class="mx k sm" style="grid-template-columns:repeat(3,var(--cs))"><span>0</span><span>1</span><span>2</span><span>−1</span><span>0</span><span>1</span><span>−2</span><span>−1</span><span>0</span></div></figure>
+</div>
+<p>Read the vertical-edge kernel: the left column is negative, the right column is positive, the middle is zero. For this kernel’s signs, it subtracts the left side from the right side, so a large positive number means “the right is brighter than the left”. Negate a kernel and it finds the opposite edge; ReLU then keeps only one side.</p>
+</div>
+<div>
+<h3>Why that finds an edge</h3>
+<p>On flat regions the left and right sums are equal, so the result is 0. At a vertical edge, one side is bright and the other is dark, so the result is large. The horizontal kernel is the same idea turned 90°.</p>
+</div>
+</div>
+<p>Pick a picture and a kernel. Tap an output cell to see its sum.</p>
+<div id="fw"></div>
+<h3>Worked example</h3>
+<p>Picture: 6×6, left three columns 0 (dark), right three columns 1 (bright). Vertical kernel. Window over columns 1 to 3: the left column of the window is column 1 (0), the right is column 3 (1). Sum = 1·(1 + 2 + 1) − 0 = 4. Window over columns 2 to 4: 4 again. Window over columns 0 to 2 is all 0, so 0; window over columns 3 to 5 is all 1, left and right cancel, so 0. Each output row is <b>0, 4, 4, 0</b>: the two output columns around the edge light up. The horizontal kernel on the same picture gives all 0, because each column of the picture is constant going down.</p>
+<div class="cmp">
+<div class="no"><h4>Alternative: wrong-direction kernel</h4><p>The horizontal kernel on a vertical edge outputs all 0 (see the widget). A filter only answers for the pattern it holds.</p></div>
+<div class="yes"><h4>Standard: learn many kernels</h4><p>Wins because we do not know which patterns matter, so each conv layer carries several filters and training sets their numbers.</p></div>
+</div>
+<p class="note">Beyond lectures: these three kernels are the classic hand-made edge detectors (Sobel-style). A trained network learns its own kernels, which often look like edges in the first layer. Teaching numbers, not course data.</p>
+</div></section>
+
+<section class="band" id="pad"><div class="in">
+<h2>Padding, stride, and the output-size formula</h2>
+<p class="why"><b>Why it matters:</b> every shape question on the exam is this formula. If you can count window positions, you can rebuild the formula whenever you forget it.</p>
+<div class="two">
+<div>
+<h3>Padding</h3>
+<p><b>Padding p</b> adds p rings of zeros around the input. Two reasons. First, the output stays the same size as the input (“same” size). Second, padding makes edge cells get used more often (still less than the middle); without it a corner is touched by only one window. With odd k, p = (k − 1)/2 and s = 1 the size is kept. Pick p below.</p>
+<div id="padVis"></div>
+</div>
+<div>
+<h3>Stride</h3>
+<p><b>Stride s</b> is how far the window moves each step. With s = 1 it visits every position. With s = 2 it jumps over every other position, so the output is about half as wide. Large strides shrink the map fast and cost less.</p>
+<p class="xsum">Window start positions, n = 10, k = 3, no padding:<br>stride 1: 0, 1, 2, 3, 4, 5, 6, 7 (8 positions)<br>stride 2: 0, 2, 4, 6 (4 positions; 1, 3, 5, 7 are skipped)<br>In 2D that is 8×8 = 64 windows against 4×4 = 16.</p>
+<p class="note">The calculator below draws the positions for any n, k, p, s.</p>
+</div>
+</div>
+<h3>Counting positions</h3>
+<ol>
+<li>The padded row has n + 2p cells.</li>
+<li>A window k wide must fit inside, so its left edge can be at most cell (n + 2p − k) (counting from 0).</li>
+<li>The left edges are 0, s, 2s, 3s, … as long as they stay ≤ n + 2p − k. The number of those is ⌊(n + 2p − k) / s⌋ + 1.</li>
+<li>When s does not divide (n + 2p − k), the floor drops the leftover. The cells after the last window are never used.</li>
+</ol>
+<div class="eq">output size = ⌊(n + 2p − k) / s⌋ + 1</div>
+<p>Symbols: n input side, k kernel side, p padding on each side, s stride. For non-square inputs, apply the formula to H and W separately.</p>
+<h3>Calculator</h3>
+<p>Move the sliders. The strip is the padded row; each bar is one window. Try n = 10, k = 2, p = 0, s = 3 to see unused cells.</p>
+<div>
+<label class="sl">n (input)<input type="range" id="calcN" min="4" max="16" step="1" value="10"><output id="calcNO">10</output></label>
+<label class="sl">k (kernel)<input type="range" id="calcK" min="1" max="7" step="1" value="3"><output id="calcKO">3</output></label>
+<label class="sl">p (padding)<input type="range" id="calcP" min="0" max="3" step="1" value="1"><output id="calcPO">1</output></label>
+<label class="sl">s (stride)<input type="range" id="calcS" min="1" max="4" step="1" value="2"><output id="calcSO">2</output></label>
+</div>
+<div class="scroll"><div id="calcSvg"></div></div>
+<div id="calcOut"></div>
+<div id="calc2d"></div>
+<h3>Worked examples</h3>
+<ul>
+<li>n = 11, k = 5, p = 2, s = 3: ⌊(11 + 4 − 5) / 3⌋ + 1 = ⌊10 / 3⌋ + 1 = 3 + 1 = <b>4</b>. The padded row has 15 cells (0 to 14). Starts are 0, 3, 6, 9. The last window covers cells 9 to 13, so cell 14 is never used.</li>
+<li>n = 9, k = 4, p = 0, s = 3: ⌊(9 − 4) / 3⌋ + 1 = ⌊5 / 3⌋ + 1 = 1 + 1 = <b>2</b>.</li>
+<li>Edge usage, n = 5, k = 3, s = 1, times each cell is used: p = 0 gives 1, 2, 3, 2, 1. p = 1 gives 2, 3, 3, 3, 2. Padding lifts the edges.</li>
+</ul>
+<p><b>Uneven “same” padding.</b> A 5×5 input with a 2×2 kernel, stride 1, needs n + 2p − k + 1 = 5 to keep its size, so 1 extra row and column must be added in total. Padding to 6×6 puts that 1 on one side only (for example the bottom and the right), because the amount is odd and cannot be split equally.</p>
+<div class="cmp">
+<div class="no"><h4>Alternative: no padding</h4><p>Each layer shrinks the map by k − 1. A 12×12 map through five 3×3 layers goes 12 → 10 → 8 → 6 → 4 → 2, and the edge cells are used far less than the middle.</p></div>
+<div class="yes"><h4>Standard: pad so the size is kept</h4><p>Wins because with odd k, p = (k − 1)/2 and s = 1 gives output size n, so layers can be stacked without the picture vanishing.</p></div>
+</div>
+<div class="cmp">
+<div class="no"><h4>Alternative: stride bigger than the kernel</h4><p>With k = 2 and s = 3 the windows cover cells 0–1, 3–4, 6–7, and cells 2, 5, 8, 9 are never read. The calculator shows red zeros.</p></div>
+<div class="yes"><h4>Standard: s ≤ k</h4><p>Wins because windows touch or overlap, so every cell contributes, and the stride only controls how much to shrink.</p></div>
+</div>
+<div class="diff"><h4>Looks alike: stride and padding</h4><p>Both change the output size, but in opposite directions. <b>Test:</b> padding grows the input before sliding (more positions); stride skips positions (fewer positions).</p></div>
+<h3>Drill</h3>
+<p>Output-size problems are in <a href="#drills">Drill A</a>.</p>
+</div></section>
+
+<section class="band" id="chan"><div class="in">
+<h2>Channels: a filter is a stack</h2>
+<p class="why"><b>Why it matters:</b> real inputs are colour, and layers after the first have many channels. Parameter counts depend on this stack, and the exam asks for them directly.</p>
+<div class="two">
+<div>
+<h3>On-ramp</h3>
+<p>A colour input has C_in = 3 sheets. A filter must look at all of them at the same location, so it is a <b>k×k×C_in</b> block of weights. Sliding it over the input, at each position you multiply and add across <b>all</b> k·k·C_in numbers into <b>one</b> output number. So one filter makes <b>one</b> output map. With C_out filters you get C_out maps stacked as the output channels.</p>
+</div>
+<div>
+<h3>Why not just grayscale?</h3>
+<div class="cmp" style="grid-template-columns:1fr">
+<div class="no"><h4>Alternative: average the colours first</h4><p>Red (9, 0, 0), green (0, 9, 0) and grey (3, 3, 3) all become 3. The colour difference is gone before any filter looks.</p></div>
+<div class="yes"><h4>Standard: filter over every channel</h4><p>Wins because the weights differ per channel, so the filter can respond to red but not to grey.</p></div>
+</div>
+</div>
+</div>
+<p>Set the numbers. The diagram is one filter sweeping the stack to make one map.</p>
+<div>
+<label class="sl">C_in<input type="range" id="chIn" min="1" max="8" step="1" value="3"><output id="chInO">3</output></label>
+<label class="sl">C_out<input type="range" id="chOut" min="1" max="8" step="1" value="4"><output id="chOutO">4</output></label>
+<label class="sl">k<input type="range" id="chK" min="1" max="7" step="1" value="3"><output id="chKO">3</output></label>
+<label class="tl"><input type="checkbox" id="chBias" checked> Include bias</label>
+</div>
+<div class="scroll"><div id="chSvg"></div></div>
+<div id="chRead"></div>
+<h3>Minimum rules</h3>
+<ul>
+<li>Input shape H×W×C_in. One filter has shape k×k×C_in, so k·k·C_in weights.</li>
+<li>C_out filters give C_out output maps, so the weight count is k·k·C_in·C_out.</li>
+<li>One bias per filter adds C_out more: <b>params = k·k·C_in·C_out + C_out</b>.</li>
+<li>The weight count does not depend on H or W.</li>
+</ul>
+<h3>Worked example, one output cell</h3>
+<p>Two input channels, 2×2 filter slices, bias −1. Add the two channel sums, then the bias.</p>
+<div id="chEx"></div>
+<h3>Worked example, parameters</h3>
+<p>k = 3, C_in = 4, C_out = 8. One filter has 3·3·4 = 36 weights. Eight filters: 36·8 = 288. Add 8 biases: 288 + 8 = <b>296</b>. Compare the 16-channel layer from the slider in “Why not a fully connected layer?”: a fully connected layer on a 100×100×3 picture needs 4,800,160,000 parameters, against 448 for a 3×3 conv layer with 16 filters on it. That is about ten million times more.</p>
+<div class="diff"><h4>Looks alike: kernel size and number of filters</h4><p>Kernel size k sets how many input cells one filter sees (and its weights per channel). Number of filters C_out sets how many output channels you get. <b>Test:</b> ask “is it the window width, or how many maps come out?”. Doubling k roughly quadruples params; doubling C_out doubles them.</p></div>
+<h3>Drill</h3>
+<p>Parameter counts are in <a href="#drills">Drill B</a>.</p>
+</div></section>
+
+<section class="band" id="bias"><div class="in">
+<h2>Bias: one number per filter</h2>
+<p class="why"><b>Why it matters:</b> bias is easy to forget when counting parameters, and it is one per filter, not one per weight or per output cell.</p>
+<p>After a filter has summed products at a position, it adds one extra number b. The same b is added at every position of that filter’s output map. It shifts all the sums up or down, which decides how big a sum must be before the next ReLU lets it through.</p>
+<div><label class="sl">Bias b<input type="range" id="bsB" min="-3" max="3" step="1" value="0"><output id="bsBO">0</output></label></div>
+<div id="bsOut"></div>
+<h3>Worked example</h3>
+<p>The two-channel example above gave 3 + 7 = 10 before the bias. With b = −1: 10 + (−1) = 9. In symbols Y[i, j] = (sum of products) + b.</p>
+<div class="cmp">
+<div class="no"><h4>Alternative: one bias per output cell</h4><p>A 32×32 map with 16 filters would need 32·32·16 = 16,384 biases, and the count would grow with the picture. It also breaks weight sharing: each position gets its own offset.</p></div>
+<div class="yes"><h4>Standard: one bias per filter</h4><p>Wins because 16 filters need only 16 biases, whatever the image size, and every position of a map is treated the same.</p></div>
+</div>
+<div class="diff"><h4>Looks alike: padding and bias</h4><p>Both seem to “add something”. <b>Test:</b> padding adds zero cells to the <i>input</i> and changes the output <i>size</i>. Bias adds one number to every <i>output</i> cell and changes the <i>values</i> but never the size. Padding has no parameters, bias has C_out.</p></div>
+</div></section>
+
+<section class="band" id="pool"><div class="in">
+<h2>Pooling: shrink the map, keep the signal</h2>
+<p class="why"><b>Why it matters:</b> after a few conv layers the maps are still large. Pooling shrinks them with a fixed rule that has no parameters, and the exam’s pipeline puts it after ReLU.</p>
+<p>The camera does not need to know a person is at pixel 417 exactly, only roughly where. Pooling slides a window over each channel and keeps one number per window.</p>
+<ul>
+<li><b>Max pooling</b> keeps the largest number in the window.</li>
+<li><b>Average pooling</b> keeps the mean of the window.</li>
+<li>Window k×k, stride s (usually s = k, so windows do not overlap). Output size uses the same formula: ⌊(n − k) / s⌋ + 1.</li>
+<li>No parameters, no weights, no bias. Channels are pooled separately, so C does not change.</li>
+</ul>
+<p>Pick a window, stride and rule, then step or fill.</p>
+<div id="pw"></div>
+<h3>Worked example</h3>
+<p>A 4×4 map, 2×2 window, stride 2, output ⌊(4 − 2) / 2⌋ + 1 = 2 per side.</p>
+<div class="xrow">
+<figure class="fg"><figcaption>Input</figcaption><div class="mx " style="grid-template-columns:repeat(4,var(--cs))"><span>1</span><span>3</span><span>2</span><span>0</span><span>4</span><span>2</span><span>1</span><span>1</span><span>0</span><span>1</span><span>5</span><span>2</span><span>2</span><span>0</span><span>3</span><span>1</span></div></figure>
+<figure class="fg"><figcaption>Max pool</figcaption><div class="mx " style="grid-template-columns:repeat(2,var(--cs))"><span>4</span><span>2</span><span>2</span><span>5</span></div></figure>
+<figure class="fg"><figcaption>Average pool</figcaption><div class="mx " style="grid-template-columns:repeat(2,var(--cs))"><span>2.5</span><span>1</span><span>0.75</span><span>2.75</span></div></figure>
+</div>
+<p class="xsum">Window 1 (rows 0–1, cols 0–1): 1, 3, 4, 2: max = 4, average = 10 / 4 = 2.5<br>
+Window 2 (rows 0–1, cols 2–3): 2, 0, 1, 1: max = 2, average = 4 / 4 = 1<br>
+Window 3 (rows 2–3, cols 0–1): 0, 1, 2, 0: max = 2, average = 3 / 4 = 0.75<br>
+Window 4 (rows 2–3, cols 2–3): 5, 2, 3, 1: max = 5, average = 11 / 4 = 2.75</p>
+<h3>Alternatives</h3>
+<div class="cmp">
+<div class="no"><h4>Average: a lone strong signal gets diluted</h4><p>A window [0, 9, 0, 0] has a clear detection. Average gives 2.25, which looks like a weak response. Max gives 9.</p></div>
+<div class="yes"><h4>Max: the standard in practice</h4><p>Wins because the question after a filter is “did the pattern appear anywhere in this window?”. The lecture notes say max pooling generally works better than average.</p></div>
+</div>
+<div class="cmp">
+<div class="no"><h4>Max: cannot tell one blob from one speck</h4><p>[0, 0, 0, 9] and [9, 9, 9, 9] both give max 9. Average gives 2.25 and 9, so it keeps how much of the window was active.</p></div>
+<div class="yes"><h4>Average: keeps the overall level</h4><p>Wins when the whole region matters, such as the final global average over a map. Both rules are useful, for different jobs.</p></div>
+</div>
+<div class="cmp">
+<div class="no"><h4>Alternative: a strided convolution instead of pooling</h4><p>A 2×2 conv with stride 2 on 16 channels in, 16 out also halves the size, but costs 2·2·16·16 + 16 = 1040 parameters.</p></div>
+<div class="yes"><h4>Standard here: pooling</h4><p>Wins on simplicity: 0 parameters, and nothing to train wrongly. A strided conv is learned, so it can choose what to keep, at a cost. Beyond lectures: modern designs often use strided convs.</p></div>
+</div>
+<div class="diff"><h4>Looks alike: stride and pooling</h4><p>Both make the output smaller. <b>Test:</b> stride is a setting on a layer that already has weights (the window skips positions). Pooling is its own layer with no weights that combines each window into one number. A conv with stride 2 still uses every number inside each window; pooling combines them with a fixed rule.</p></div>
+<h3>Drill</h3>
+<p>Pooling appears in <a href="#drills">Drill C</a> and in the output-size problems of <a href="#drills">Drill A</a>.</p>
+</div></section>
+
+<section class="band" id="relu"><div class="in">
+<h2>ReLU, then pool: the whole pipeline</h2>
+<p class="why"><b>Why it matters:</b> the exam’s pipeline order is conv → ReLU → pool. You should be able to run all three on a small grid by hand.</p>
+<ol class="flow" style="--n:4" aria-label="Pipeline">
+<li><b>Conv.</b> Slide the kernel and add the bias. Numbers can be negative.</li>
+<li><b>ReLU.</b> Replace each negative number by 0, keep the rest: max(0, x).</li>
+<li><b>Pool.</b> Shrink with a window.</li>
+<li><b>Next layer.</b> The pooled map is the next input.</li>
+</ol>
+<p>ReLU matters because without it two convs in a row equal one bigger conv: the stack could only draw straight lines. Zeroing negatives is a cheap bend. Try the bias slider: a lower bias zeroes more of the map.</p>
+<div id="rw"></div>
+<p>Tap any cell in the widget to see the sum, the clamp, or the window it came from.</p>
+<h3>Worked example, every step</h3>
+<p>X is 4×4, W is 2×2, stride 1, no padding, then ReLU, then 2×2 pooling with stride 2. Conv output side = 4 − 2 + 1 = 3.</p>
+<div class="xrow">
+<figure class="fg"><figcaption>X</figcaption><div class="mx sm" style="grid-template-columns:repeat(4,var(--cs))"><span>1</span><span>2</span><span>0</span><span>1</span><span>0</span><span>1</span><span>3</span><span>1</span><span>2</span><span>0</span><span>1</span><span>2</span><span>1</span><span>3</span><span>0</span><span>0</span></div></figure>
+<figure class="fg"><figcaption>W</figcaption><div class="mx sm k" style="grid-template-columns:repeat(2,var(--cs))"><span>1</span><span>−1</span><span>0</span><span>2</span></div></figure>
+</div>
+<p class="xsum">Y[0,0] = 1·1 + 2·(−1) + 0·0 + 1·2 = 1<br>
+Y[0,1] = 2·1 + 0·(−1) + 1·0 + 3·2 = 8<br>
+Y[0,2] = 0·1 + 1·(−1) + 3·0 + 1·2 = 1<br>
+Y[1,0] = 0·1 + 1·(−1) + 2·0 + 0·2 = −1<br>
+Y[1,1] = 1·1 + 3·(−1) + 0·0 + 1·2 = 0<br>
+Y[1,2] = 3·1 + 1·(−1) + 1·0 + 2·2 = 6<br>
+Y[2,0] = 2·1 + 0·(−1) + 1·0 + 3·2 = 8<br>
+Y[2,1] = 0·1 + 1·(−1) + 3·0 + 0·2 = −1<br>
+Y[2,2] = 1·1 + 2·(−1) + 0·0 + 0·2 = −1</p>
+<div class="xrow">
+<figure class="fg"><figcaption>Y (conv)</figcaption><div class="mx sm" style="grid-template-columns:repeat(3,var(--cs))"><span>1</span><span>8</span><span>1</span><span>−1</span><span>0</span><span>6</span><span>8</span><span>−1</span><span>−1</span></div></figure>
+<figure class="fg"><figcaption>After ReLU</figcaption><div class="mx sm" style="grid-template-columns:repeat(3,var(--cs))"><span>1</span><span>8</span><span>1</span><span>0</span><span>0</span><span>6</span><span>8</span><span>0</span><span>0</span></div></figure>
+</div>
+<p>Pool 2×2, stride 2 on a 3×3 map: ⌊(3 − 2) / 2⌋ + 1 = 1 window, the top-left four cells 1, 8, 0, 0. Max = <b>8</b>. Average = 9 / 4 = <b>2.25</b>. The last row and column are left over, which is the floor at work.</p>
+<div class="cmp">
+<div class="no"><h4>Alternative: pool before ReLU</h4><p>With average pooling, a window [−3, 1, −1, 3] gives 0 first, then ReLU leaves 0. ReLU first gives [0, 1, 0, 3], average 1. The order changes the answer.</p></div>
+<div class="yes"><h4>Standard: conv → ReLU → pool</h4><p>Wins because the pool then sees only kept activations, and with max pooling the two orders agree anyway, but the exam’s order is the one to write.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="one"><div class="in">
+<h2>1×1 convolution: a tiny network across channels</h2>
+<p class="why"><b>Why it matters:</b> a 1×1 conv is the cheap way to change the number of channels without touching the spatial size, and exam parameter counts use it.</p>
+<p>A 1×1 kernel looks at a single pixel. At that pixel the input is a column of C_in numbers (one per channel). The layer mixes that column into C_out numbers with a small fully connected layer, then moves to the next pixel using the <b>same weights</b>. So height and width stay the same and only the channel count changes.</p>
+<ul>
+<li>Input H×W×C_in, output H×W×C_out.</li>
+<li>Each output channel at a pixel: Σ over c of W[o, c] · x[c] + b[o].</li>
+<li>Parameters: <b>C_in·C_out</b>, plus C_out for the biases if there is bias.</li>
+</ul>
+<p>Tap a pixel. The three modes show the real 1×1 conv and two things it is not.</p>
+<div id="ow"></div>
+<h3>Worked example, parameters</h3>
+<p>1×1 conv from 64 to 16 channels: 64·16 = 1,024 weights, plus 16 biases = <b>1,040</b>. A 3×3 conv for the same 64 → 16: 3·3·64·16 + 16 = 9,216 + 16 = <b>9,232</b>, nearly nine times more. The 1×1 version does not read neighbours, only channels.</p>
+<div class="cmp">
+<div class="no"><h4>Alternative: average over the grid</h4><p>Collapses the whole H×W grid to one number per channel. The widget shows the grid turn into 1×1, so every position is lost.</p></div>
+<div class="yes"><h4>Standard: 1×1 conv</h4><p>Wins when you want to keep where things are while mixing channels.</p></div>
+</div>
+<div class="cmp">
+<div class="no"><h4>Alternative: scale each channel</h4><p>Multiplying channel c by one number uses only C_in parameters and never mixes channels. Output channel 1 cannot see channel 2.</p></div>
+<div class="yes"><h4>Standard: full channel mixing</h4><p>Wins because every output channel gets its own weight for every input channel: C_in·C_out weights.</p></div>
+</div>
+<div class="diff"><h4>Looks alike: 1×1 conv and global average pooling</h4><p>Both appear in NiN-style networks and both make a layer cheaper. <b>Test:</b> 1×1 conv keeps H×W and changes C with learned weights. Global average pooling keeps C and collapses H×W to 1×1 with a fixed mean, so it has no parameters. Global average pooling then a linear layer to 10 classes from 16 channels costs 16·10 + 10 = 170.</p></div>
+<h3>Drill</h3>
+<p>1×1 cases appear in <a href="#drills">Drill B</a>.</p>
+</div></section>
+
+<section class="band" id="trace"><div class="in">
+<h2>Shape tracing through a small CNN</h2>
+<p class="why"><b>Why it matters:</b> shape questions give you a pipeline and ask for the output of every layer and the total parameters. Do it one layer at a time, applying the same two rules.</p>
+<ol class="flow" style="--n:4" aria-label="Rules per layer">
+<li><b>Conv.</b> Side: ⌊(n + 2p − k)/s⌋ + 1. Channels become C_out. Params: k·k·C_in·C_out + C_out.</li>
+<li><b>ReLU.</b> Shape unchanged. 0 params.</li>
+<li><b>Pool.</b> Side: ⌊(n − k)/s⌋ + 1. Channels unchanged. 0 params.</li>
+<li><b>Flatten, then linear.</b> Flatten multiplies H·W·C into one vector. Linear: in·out + out params.</li>
+</ol>
+<p>Build a network below. Change any number, add or remove layers, and watch every row update. A mistake such as a kernel bigger than the map is flagged in the message.</p>
+<div id="tw"></div>
+<h3>Worked example</h3>
+<p>Input 12×12×3. Conv 3×3, 4 filters, no padding: side 12 − 3 + 1 = 10, shape 10×10×4, params 3·3·3·4 + 4 = 112. Pool 2×2, stride 2: ⌊(10 − 2) / 2⌋ + 1 = 5, shape 5×5×4, params 0. Conv 3×3, 6 filters, no padding: 5 − 3 + 1 = 3, shape 3×3×6, params 3·3·4·6 + 6 = 222. Total so far 112 + 222 = 334. Flatten gives 3·3·6 = 54 numbers. A linear layer to 10 classes would add 54·10 + 10 = 550 more.</p>
+<div class="scroll"><table class="stack sym"><thead><tr><th>Layer</th><th>Output shape</th><th>Parameters</th></tr></thead><tbody>
+<tr><td>Input</td><td>12×12×3</td><td>0</td></tr>
+<tr><td>Conv 3×3, 4 filters</td><td>10×10×4</td><td>112</td></tr>
+<tr><td>Max pool 2×2, s 2</td><td>5×5×4</td><td>0</td></tr>
+<tr><td>Conv 3×3, 6 filters</td><td>3×3×6</td><td>222</td></tr>
+<tr><td>Flatten</td><td>54</td><td>0</td></tr>
+<tr><td>Linear to 10</td><td>10</td><td>550</td></tr>
+</tbody></table></div>
+<div class="cmp">
+<div class="no"><h4>Alternative: skip the flatten and feed a map to the classifier</h4><p>A linear layer needs a vector. 3×3×6 is a block, so you must flatten it to 54 first, or the weight matrix has no defined size.</p></div>
+<div class="yes"><h4>Standard: flatten, then linear</h4><p>Wins because the conv and pool stages shrink the picture, so the flatten is small enough: here 54, instead of 12·12·3 = 432 for the raw input.</p></div>
+</div>
+<h3>Drill</h3>
+<p>Random pipelines are in <a href="#drills">Drill D</a>.</p>
+</div></section>
+
+<section class="band" id="code"><div class="in">
+<h2>Code it</h2>
+<p class="why"><b>Why it matters:</b> Assignment 2 asks for exactly these three pieces: a loop version of the conv layer, the PyTorch calls, and the three-layer ConvNet. Reading the loops makes the shapes in PyTorch easy to predict.</p>
+<h3>1. The loops (what a conv layer does)</h3>
+<p>This is the arithmetic of the page, written out: pad, then for every filter and output position, multiply the window by the filter, sum, add the bias. Shapes are in the comments. It handles one image; the A2 method <code>Conv2D.conv2d_forward</code> adds a batch dimension N in front, takes <code>kernel_size</code> and <code>stride</code> as length-2 lists, and takes <code>padding</code> as a list of 4 numbers (zero padding on each side of height and width; the notebook text does not say which order, so read its docstring and test before relying on it).</p>
+<div class="codehead"><h3 style="margin:0">conv2d_loops (the idea behind A2 Conv2D.conv2d_forward)</h3><button type="button" data-copy="c1">Copy</button></div>
+<pre id="c1">import numpy as np
+
+def conv2d_loops(x, w, b, stride=1, pad=0):
+    # x: (C_in, H, W)          one image
+    # w: (C_out, C_in, k, k)   all filters
+    # b: (C_out,)              one bias per filter
+    C_in, H, W = x.shape                          # e.g. (3, 8, 8)
+    C_out, _, k, _ = w.shape                      # e.g. (4, 3, 3, 3)
+    xp = np.zeros((C_in, H + 2*pad, W + 2*pad))   # (C_in, H+2p, W+2p) all zeros
+    xp[:, pad:pad + H, pad:pad + W] = x           # image copied into the middle
+    H_out = (H + 2*pad - k) // stride + 1         # the size formula, floor
+    W_out = (W + 2*pad - k) // stride + 1
+    y = np.zeros((C_out, H_out, W_out))           # (C_out, H_out, W_out)
+    for f in range(C_out):                        # one filter at a time
+        for i in range(H_out):                    # output row
+            for j in range(W_out):                # output column
+                r, c = i * stride, j * stride     # top-left corner of the window
+                window = xp[:, r:r + k, c:c + k]  # (C_in, k, k)
+                y[f, i, j] = (window * w[f]).sum() + b[f]   # scalar: products, sum, bias
+    return y                                      # (C_out, H_out, W_out)</pre>
+<p>Why loops are only for understanding: a batch of 64 images with 16 filters over a 32×32 map is 64·16·32·32 = 1,048,576 window computations in Python-level loops, in one layer. The library does the same arithmetic in compiled, vectorised code.</p>
+<h3>2. PyTorch: functional and module forms</h3>
+<p>Shapes are ordered <b>(N, C, H, W)</b>: batch, channels, height, width. The weight is <b>(C_out, C_in, k, k)</b> and the bias is <b>(C_out,)</b>. The output is (N, C_out, H_out, W_out) with the size formula from earlier. <code>nn.Conv2d</code> owns its weight and bias as parameters; <code>F.conv2d</code> takes them as arguments.</p>
+<div class="codehead"><h3 style="margin:0">F.conv2d and nn.Conv2d</h3><button type="button" data-copy="c2">Copy</button></div>
+<pre id="c2">import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+x = torch.randn(2, 3, 8, 8)        # (N, C_in, H, W)  batch of 2 images
+w = torch.randn(4, 3, 3, 3)        # (C_out, C_in, k, k)
+b = torch.randn(4)                 # (C_out,)
+
+y = F.conv2d(x, w, b, stride=2, padding=1)    # (2, 4, 4, 4) = (N, C_out, H_out, W_out)
+# H_out = floor((8 + 2*1 - 3) / 2) + 1 = 4
+
+# same answer as the loops, for the first image
+y_loop = conv2d_loops(x[0].numpy(), w.numpy(), b.numpy(), stride=2, pad=1)
+print(np.allclose(y[0].numpy(), y_loop, atol=1e-5))   # True
+
+layer = nn.Conv2d(3, 4, kernel_size=3, stride=2, padding=1)   # C_in=3, C_out=4
+print(layer.weight.shape)          # torch.Size([4, 3, 3, 3])  (C_out, C_in, k, k)
+print(layer.bias.shape)            # torch.Size([4])           one bias per filter
+print(sum(p.numel() for p in layer.parameters()))   # 112 = 3*3*3*4 + 4
+print(layer(x).shape)              # torch.Size([2, 4, 4, 4])
+
+z = F.max_pool2d(F.relu(y), kernel_size=2, stride=2)   # (2, 4, 2, 2), no parameters</pre>
+<h3>3. A small ConvNet: conv, ReLU, pool, flatten, linear</h3>
+<p>A2’s <code>three_layer_convnet</code> and <code>ThreeLayerConvNet</code> stack conv → ReLU → conv → ReLU → flatten → linear. Write them yourself with the shape rules on this page: each conv gives the size from the formula, ReLU keeps it, flatten multiplies H·W·C, and the linear layer needs that product as its input size (A2 also asks for specific weight initialisation, which you set up yourself). The block below shows the same moves on a different, smaller network, so the pieces are clear. The block reuses the imports from the previous one.</p>
+<div class="codehead"><h3 style="margin:0">TinyPoolNet: one conv, ReLU, max pool, flatten, linear</h3><button type="button" data-copy="c3">Copy</button></div>
+<pre id="c3">class TinyPoolNet(nn.Module):
+    def __init__(self, num_classes=10):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 8, kernel_size=3, padding=1)   # weight (8, 3, 3, 3), bias (8,)
+        self.fc = nn.Linear(8 * 8 * 8, num_classes)             # weight (10, 512), bias (10,)
+
+    def forward(self, x):                           # x: (N, 3, 16, 16)
+        h = self.conv(x)                            # (N, 8, 16, 16)  size kept by padding 1
+        h = F.relu(h)                               # (N, 8, 16, 16)  shape unchanged
+        h = F.max_pool2d(h, kernel_size=2)          # (N, 8, 8, 8)    stride defaults to the window
+        h = h.flatten(start_dim=1)                  # (N, 512)        8*8*8 numbers per image
+        return self.fc(h)                           # (N, 10)
+
+net = TinyPoolNet()
+print(net(torch.randn(5, 3, 16, 16)).shape)         # torch.Size([5, 10])
+print(sum(p.numel() for p in net.parameters()))     # 224 + 5130 = 5354</pre>
+<p class="note">Parameters: conv 3·3·3·8 + 8 = 224, linear 512·10 + 10 = 5,130, total 5,354. Pooling and ReLU add none. <code>nn.Linear</code> stores its weight as (out, in); watch the order when a function takes the weight as an argument.</p>
+<div class="cmp">
+<div class="no"><h4>Alternative: write the loops yourself in the model</h4><p>Correct but slow, as the 1,048,576 count shows, and you would also have to write the gradient code.</p></div>
+<div class="yes"><h4>Standard: F.conv2d or nn.Conv2d</h4><p>Wins because it is fast and autograd already knows its gradient. Use the loops to check your understanding on a tiny input.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="drills"><div class="in">
+<h2>Drills</h2>
+<p class="why"><b>Why it matters:</b> each button gives a fresh random problem. Type your answer, press Check, and the full worked solution appears, so a wrong answer shows exactly where it went wrong.</p>
+<div class="drill"><h3>A. Output size</h3><div id="drA"></div></div>
+<div class="drill"><h3>B. Parameter count</h3><div id="drB"></div></div>
+<div class="drill"><h3>C. Hand cross-correlation, ReLU, pooling</h3><p class="note">Fill every cell of the conv output, then the ReLU output, then the pooled output. Each cell is checked.</p><div id="drC"></div></div>
+<div class="drill"><h3>D. Shape trace</h3><div id="drD"></div></div>
+</div></section>
+
+<section class="band" id="exam"><div class="in">
+<h2>Try these from the exam</h2>
+<p>F1, F2, F3, P7, P8, PC1(a), PC1(b)</p>
+<p>F1, F2 and F3 are in both files: <code>Practice/Final_Exam_Practice_Questions/questions.md</code> and <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code>. P7, P8 and PC1 are only in <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code>.</p>
+</div></section>
+
+</main>
+<script src="app.js"></script>
+</body>
+</html>

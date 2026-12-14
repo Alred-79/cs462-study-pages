@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS462 final route</title>
+<meta name="claude:search" content="Index page for seven interactive deep learning study pages that take a beginner to final-exam level: tensors, softmax and losses, backprop, convolution, attention and transformers, fast inference, and self-supervised learning. Each card lists the exam questions it prepares for and its homework link, in study order. Dark teal header, serif headings, numbered route cards.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+.route{list-style:none;padding:0;margin:1.2em 0;display:grid;gap:14px}
+.route li{position:relative;background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:16px 18px 14px 64px}
+.route li::before{content:attr(data-n);position:absolute;left:16px;top:16px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--teal);color:var(--bg);font:700 15px Inter,sans-serif}
+.route li.pre::before{background:var(--mute)}
+.route h3{margin:0 0 .25em}
+.route h3 a{color:var(--ink);text-decoration:none;border-bottom:2px solid var(--teal)}
+.route h3 a:hover,.route h3 a:focus-visible{color:var(--teal)}
+.route p{margin:.3em 0;font-size:15px}
+.ids{font:600 13px var(--mono);color:var(--teal)}
+.ids span{display:inline-block;border:1.5px solid var(--teal);background:var(--tealbg);border-radius:7px;padding:1px 7px;margin:3px 4px 0 0}
+.ids span.hw{border-color:var(--rule);background:transparent;color:var(--mute)}
+.hrs{float:right;font:600 13px Inter,sans-serif;color:var(--mute);margin-left:10px}
+.pending{color:var(--mute);font-style:italic}
+</style>
+</head>
+<body>
+
+<div class="band hero"><div class="in">
+<h1>CS462 final: the route</h1>
+<p class="why">Seven pages, in order. Each one starts from zero, builds on the page before it, and ends with the practice-exam questions it prepares you for. <b>No page shows an exam answer</b>: the drills use fresh random numbers so the real questions stay a clean test.</p>
+</div></div>
+
+<div class="band"><div class="in">
+<h2>How to use each page</h2>
+<ol>
+<li>Read top to bottom and play with every demo before reading the rules under it.</li>
+<li>Do the drill until you get three right in a row.</li>
+<li>Close the page and try the listed exam questions on paper.</li>
+<li>Only then check your work against the notes or the official answers.</li>
+</ol>
+
+<h2>The pages</h2>
+<ol class="route">
+<li class="pre" data-n="✓">
+<span class="hrs">done</span>
+<h3><a href="basics/">L01–L02 basics</a></h3>
+<p>The L01–L02 foundations: data, model, loss, algorithm, gradient descent, validation, k-fold, kNN, linear regression, softmax. Everything below assumes this.</p>
+</li>
+<li data-n="0">
+<span class="hrs">about 60 min</span>
+<h3><a href="p0-tensors/">Tensors and shapes</a></h3>
+<p>Shapes, dtypes, slicing and masks, one-hot, view vs reshape, permute, broadcasting, matmul, reductions. The shape habit every later page relies on.</p>
+<p class="ids"><span class="hw">Assignment 1</span></p>
+</li>
+<li data-n="1">
+<span class="hrs">about 75 min</span>
+<h3><a href="p1-probabilities/">Scores to probabilities</a></h3>
+<p>Softmax and stable softmax, temperature, cross-entropy and why it beats squared error, label smoothing, Gaussian negative log-likelihood.</p>
+<p class="ids"><span>F4</span><span>F5</span><span>F6</span><span>F7</span><span>F8</span><span>F9</span><span>F10</span></p>
+</li>
+<li data-n="2" id="p2">
+<span class="hrs">about 90 min</span>
+<h3><a href="p2-backprop/">Networks and backprop</a></h3>
+<p>Neurons and layers, why a nonlinearity (XOR), activations, the forward pass, backprop by hand with shapes, initialization, vanishing gradients and residual connections.</p>
+<p class="ids"><span>P9</span><span>P10</span><span>PC2</span><span class="hw">Assignment 2</span></p>
+</li>
+<li data-n="3">
+<span class="hrs">about 90 min</span>
+<h3><a href="p3-convolution/">Convolution by hand</a></h3>
+<p>Cross-correlation, padding and stride, the output-size formula, channels and parameter counts, pooling, conv then ReLU then pool, 1×1 convolution, shape tracing.</p>
+<p class="ids"><span>F1</span><span>F2</span><span>F3</span><span>P7</span><span>P8</span><span>PC1</span><span class="hw">Assignment 2</span></p>
+</li>
+<li data-n="4">
+<span class="hrs">about 120 min</span>
+<h3><a href="p4-attention/">Attention and transformers</a></h3>
+<p>Queries, keys and values, scaled dot-product attention, causal and padding masks, multi-head attention, positional encodings and RoPE, the transformer block, and coding it.</p>
+<p class="ids"><span>P4</span><span>P5</span><span>PC3</span><span class="hw">Assignment 3</span></p>
+</li>
+<li data-n="5">
+<span class="hrs">about 75 min</span>
+<h3><a href="p5-inference/">Running models fast</a></h3>
+<p>Prefill vs decode, the KV cache and its size, grouped-query attention, memory-bound vs compute-bound, batching, speculative decoding.</p>
+<p class="ids"><span>P2</span><span>P3</span><span>P6</span><span>F11</span><span>F12</span><span>F13</span></p>
+</li>
+<li data-n="6">
+<span class="hrs">about 60 min</span>
+<h3><a href="p6-self-supervised/">Learning without labels</a></h3>
+<p>Self-supervised pretext tasks for images and text, embeddings, contrastive learning (SimCLR, InfoNCE), collapse and the three ways to prevent it.</p>
+<p class="ids"><span>P11</span><span>P12</span><span>F14</span></p>
+</li>
+</ol>
+
+<h2>Where the questions live</h2>
+<p>P2–P5 and P9 are in the class-slide file <code>Practice/Final_Exam_Practice_Questions/questions.md</code>, along with most of F1–F13 (official answers for F2, F4 and F8 are in <code>answers.md</code>). P6–P12, F1–F14 and the PC problems are in <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code>.</p>
+<p class="note">Not covered, because no practice question uses them: RNN and LSTM internals, optimizer internals beyond momentum and Adam, batch norm and named CNN architectures, VAEs and diffusion, entropy and KL theory beyond cross-entropy. P1 and anything after PC3(a) were never photographed, so they may touch one of these.</p>
+</div></div>
+
+</body>
+</html>

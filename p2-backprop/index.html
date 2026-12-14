@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Networks and backprop</title>
+<meta name="claude:search" content="An interactive lesson that builds a two-layer neural network from a single neuron, shows why a nonlinearity is needed, and derives backpropagation one quantity at a time with a step-through that lights up the forward and backward arrows. It also covers initialization, vanishing gradients and residual connections, with live demos, PyTorch code for the homework patterns, and drills that make fresh exam-style problems.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+svg .st{stroke:var(--ink)}svg .si{stroke:var(--teal)}svg .sc{stroke:var(--coral)}svg .sm{stroke:var(--mute)}svg .sr{stroke:var(--rule)}
+svg .fi{fill:var(--teal)}svg .fc{fill:var(--coral)}svg .fk{fill:var(--card)}svg .fm{fill:var(--mute)}svg .fg{fill:var(--bg)}svg .ft{fill:var(--ink)}
+svg .nofill{fill:none}
+svg text.tk{fill:var(--ink);font-weight:600}svg text.tt{fill:var(--teal);font-weight:600}svg text.tc{fill:var(--coral);font-weight:600}svg text.tm{fill:var(--mute)}
+svg text.mono{font-family:var(--mono);font-size:12.5px}
+svg .wl{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg .e{stroke:var(--mute);stroke-width:1.4;fill:none;opacity:.55}
+svg .e.fw{stroke:var(--teal);stroke-width:3;opacity:1}
+svg .e.bk{stroke:var(--coral);stroke-width:3;opacity:1}
+svg .nd{fill:var(--card);stroke:var(--ink);stroke-width:1.6}
+svg .nd.fw{stroke:var(--teal);stroke-width:3}svg .nd.bk{stroke:var(--coral);stroke-width:3}
+svg path.ln{fill:none;stroke-width:2.4}svg .ax{stroke:var(--rule);stroke-width:1;fill:none}
+svg .mk{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:2 3;fill:none}
+svg .d{stroke-dasharray:6 4}
+.hero svg .e{stroke:#ffffff;opacity:.35}.hero svg .e.fw{stroke:#9ff0e6;opacity:1}.hero svg .e.bk{stroke:#ffb49f;opacity:1}
+.hero svg .nd{fill:#ffffff14;stroke:#ffffffcc}.hero svg .nd.fw{stroke:#9ff0e6}.hero svg .nd.bk{stroke:#ffb49f}
+.hero svg .wl{stroke:var(--hero)}
+.hero svg text.tk{fill:#fff}.hero svg text.tt{fill:#9ff0e6}.hero svg text.tc{fill:#ffb49f}.hero svg text.tm{fill:#bcd9d6}
+.hero .loop li{font-size:14px;padding:7px 12px}.hero .loop li span{display:block;overflow-wrap:anywhere}
+.hero .loop li.act b,.hero .loop li.act span{color:var(--hero)}
+#heroLine{font:13.5px/1.55 var(--mono);color:#e7f2f1;min-height:5.6em;margin:.5em 0}
+#heroLine div{overflow-wrap:anywhere}
+.hero .note{color:#bcd9d6}
+.netwrap{min-width:560px}
+.sol{background:var(--tealbg);border-radius:10px;padding:12px 16px;margin:.6em 0;font-size:15px}
+.sol p{margin:.3em 0;max-width:none}.sol .eq{background:transparent;padding:4px 0;margin:.2em 0}
+.drill{border-top:2px solid var(--ink);padding-top:10px;margin:22px 0}
+.drill input[type=text]{font:16px var(--mono);min-height:44px;padding:0 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:min(100%,9em)}
+.drill select{font:16px var(--mono);min-height:44px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 8px}
+.flds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:6px 12px;margin:8px 0}
+.fld{display:grid;gap:2px}.fld span{font-size:14px;color:var(--mute)}
+.fld input.ok{border-color:var(--teal)}.fld input.no{border-color:var(--coral)}
+.prob{font:600 16px/1.6 var(--mono);margin:.4em 0;overflow-wrap:anywhere}
+.res{font-weight:600;font-size:14px}
+.tight p{max-width:none}
+.chartbox{min-width:0}
+.edit{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,92px),1fr));gap:4px 8px;margin:.5em 0}
+.edit label{display:grid;gap:2px;font-size:13px;color:var(--mute)}
+.edit input[type=number]{width:100%;min-height:44px}
+.flow{display:flex;gap:6px;align-items:stretch;margin:.8em 0 1em}
+.fb2{flex:1 1 0;border:1.5px solid var(--ink);border-radius:10px;padding:10px 12px;background:var(--card);font-size:14.5px}
+.fb2 b{display:block;font-size:15px;margin-bottom:2px}
+.fb2 .k{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--teal);color:var(--bg);font:600 13px Inter,sans-serif;margin-right:6px}
+.fa{align-self:center;font-size:22px;color:var(--mute);flex:none}
+@media(max-width:760px){.flow{flex-direction:column}.fa{transform:rotate(90deg)}}
+.flag{display:inline-block;font-size:12.5px;font-weight:600;color:var(--coral);border:1px solid var(--coral);border-radius:99px;padding:0 8px;margin-right:6px}
+.bar span{overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:.5em 0}
+.lead{font-size:18px;max-width:60ch}
+.mono{font-family:var(--mono)}
+.pre-s{white-space:pre-wrap}
+td.m,th.m{font-family:var(--mono);font-size:14px}
+</style>
+</head>
+<body>
+
+<header class="band hero" id="top"><div class="in">
+<h1>Networks and backprop</h1>
+<p class="why">A transit app guesses how late the bus will be. Its guess is a <b>network</b>: a few weighted sums with a bend in the middle. When the guess is wrong, <b>backpropagation</b> tells every weight which way to move. Press Next to watch one forward pass light up, then the error flow backward, one quantity at a time. Drag the target and watch the sign of the error flip.</p>
+<div class="hgrid">
+<div>
+<div class="scroll"><svg class="ch netwrap" id="heroSvg" viewBox="0 0 640 310" role="img" aria-label="A 2 to 2 to 1 network with values and gradients shown step by step"></svg></div>
+<label class="sl"><span>Target y</span><input type="range" id="hY" min="-2" max="8" step="1" value="1"><output id="hYO">1</output></label>
+<div class="row"><button id="hBack">Back</button><button id="hNext">Next</button><button id="hPlay">Play</button><button id="hReset">Reset</button></div>
+<div id="heroLine" aria-live="polite"></div>
+<p class="note">Teaching numbers, not course data. Teal arrows are the forward pass, coral arrows are the backward pass.</p>
+</div>
+<ol class="loop" id="heroSteps"></ol>
+</div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#onramp">On-ramp</a><a href="#neuron">Neuron to network</a><a href="#nonlin">Why a bend</a><a href="#act">Activations</a><a href="#fwd">Forward pass</a><a href="#deriv">Slopes and chains</a><a href="#backprop">Backprop</a><a href="#sign">Which way</a><a href="#init">Initialization</a><a href="#deep">Deep and residual</a><a href="#alike">Looks alike</a><a href="#code">Code it</a><a href="#drill">Drills</a><a href="#exam">Exam list</a>
+</nav>
+
+<section class="band" id="onramp"><div class="in">
+<h2>On-ramp: four tools</h2>
+<p class="why">Every step below uses only these four. If one is shaky, do its tiny example first.</p>
+<div class="cards">
+<div class="diff"><h4>1. Vector, matrix, shape</h4>
+<p>A <b>vector</b> is a column of numbers. <code>x = [2, 1, 3]ᵀ</code> has shape 3×1 (3 rows, 1 column). A <b>matrix</b> W with 2 rows and 3 columns has shape 2×3. Read shapes as (rows × columns).</p></div>
+<div class="diff"><h4>2. Matrix times vector</h4>
+<p>Row i of W times x is a dot product: multiply pairs, add. W is (2×3), x is (3×1), so the result is (2×1). The inner numbers (3 and 3) must match and disappear.</p>
+<span class="eq">W = [[1, 2, 0],      x = [3, 1, 2]
+     [0, 1, 4]]
+Wx = [1·3 + 2·1 + 0·2,  0·3 + 1·1 + 4·2] = [5, 9]</span></div>
+<div class="diff"><h4>3. Transpose</h4>
+<p>Wᵀ swaps rows and columns. The 2×3 matrix above becomes 3×2: its first column [1, 0] becomes its first row. Shapes flip: (r×c) becomes (c×r).</p></div>
+<div class="diff"><h4>4. Slope (derivative)</h4>
+<p>The slope of f at x answers: if I nudge x by a tiny amount, how many times that nudge does f move? For f(x) = x², at x = 3 a nudge of 0.01 gives (3.01)² − 9 = 0.0601, which is about 6 × 0.01. So the slope at 3 is 6.</p></div>
+</div>
+<p class="note">Notation used on this page: lowercase bold-ish names (x, h, z) are vectors; capital W is a matrix; L is the loss, one number; ∂L/∂v means "how many times a nudge of v moves L" and always has the same shape as v. Course convention is column vectors with z = W₁x + b₁; a textbook may write xW with row vectors, which is the same math transposed.</p>
+</div></section>
+
+<section class="band" id="neuron"><div class="in">
+<h2>One neuron, one layer, a network</h2>
+<p class="why"><b>Use case.</b> The transit app wants one number: minutes late. Two facts go in: minutes since the last bus (x₁) and whether it is raining (x₂, 0 or 1). A <b>neuron</b> weighs each fact, adds them up, adds a fixed nudge, and (optionally) bends the result. Change the sliders to see it.</p>
+<div class="two">
+<div>
+<div class="scroll"><svg class="ch netwrap" id="nrSvg" viewBox="0 0 520 220" role="img" aria-label="One neuron with two inputs"></svg></div>
+</div>
+<div>
+<label class="sl"><span>x₁ minutes</span><input type="range" id="nrX1" min="0" max="10" step="1" value="2"><output id="nrX1O"></output></label>
+<label class="sl"><span>x₂ rain</span><input type="range" id="nrX2" min="0" max="1" step="1" value="1"><output id="nrX2O"></output></label>
+<label class="sl"><span>w₁</span><input type="range" id="nrW1" min="-2" max="2" step="0.5" value="0.5"><output id="nrW1O"></output></label>
+<label class="sl"><span>w₂</span><input type="range" id="nrW2" min="-4" max="4" step="0.5" value="-1"><output id="nrW2O"></output></label>
+<label class="sl"><span>bias b</span><input type="range" id="nrB" min="-4" max="4" step="0.5" value="1"><output id="nrBO"></output></label>
+<div class="row"><button id="nrRelu" class="on" aria-pressed="true">ReLU on</button></div>
+<div class="read" id="nrRead"></div>
+</div>
+</div>
+<div class="diff"><h4>Minimum rules</h4>
+<p><b>Neuron:</b> z = w₁x₁ + w₂x₂ + b, then h = f(z) where f is the <b>activation</b> (the bend). w are <b>weights</b> (how much each input counts), b is the <b>bias</b> (the fixed nudge). Weights and bias are the <b>parameters</b>: the numbers training changes.</p>
+<p><b>Layer:</b> many neurons reading the same inputs. Stack their weight rows into a matrix: z = Wx + b with W of shape (neurons × inputs). <b>Network (MLP):</b> layers in a row; the output of one is the input of the next.</p></div>
+<h3>Worked example, a neuron</h3>
+<span class="eq">w = (0.5, −1),  b = 1,  x = (2, 3)
+z = 0.5·2 + (−1)·3 + 1 = 1 − 3 + 1 = −1
+h = ReLU(−1) = max(0, −1) = 0</span>
+<h3>A layer with every weight labeled</h3>
+<p>Three inputs, two neurons. The weight w<sub>ij</sub> sits on the arrow from input j into neuron i, so row i of W holds the weights of neuron i.</p>
+<div class="scroll"><svg class="ch" style="min-width:520px;max-height:300px" viewBox="0 0 520 260" role="img" aria-label="Three inputs feeding two neurons with every weight labeled">
+<g>
+<line class="e" x1="70" y1="50" x2="270" y2="90"/><line class="e" x1="70" y1="130" x2="270" y2="90"/><line class="e" x1="70" y1="210" x2="270" y2="90"/>
+<line class="e" x1="70" y1="50" x2="270" y2="170"/><line class="e" x1="70" y1="130" x2="270" y2="170"/><line class="e" x1="70" y1="210" x2="270" y2="170"/>
+<text class="wl tt mono" x="159" y="62" text-anchor="middle">w₁₁</text><text class="wl tt mono" x="159" y="108" text-anchor="middle">w₁₂</text><text class="wl tt mono" x="159" y="158" text-anchor="middle">w₁₃</text>
+<text class="wl tc mono" x="225" y="136" text-anchor="middle">w₂₁</text><text class="wl tc mono" x="225" y="163" text-anchor="middle">w₂₂</text><text class="wl tc mono" x="225" y="186" text-anchor="middle">w₂₃</text>
+<circle class="nd" cx="70" cy="50" r="22"/><circle class="nd" cx="70" cy="130" r="22"/><circle class="nd" cx="70" cy="210" r="22"/>
+<circle class="nd" cx="270" cy="90" r="26"/><circle class="nd" cx="270" cy="170" r="26"/>
+<circle class="nd" cx="420" cy="90" r="26"/><circle class="nd" cx="420" cy="170" r="26"/>
+<line class="e fw" x1="296" y1="90" x2="394" y2="90"/><line class="e fw" x1="296" y1="170" x2="394" y2="170"/>
+<text class="tk" x="70" y="55" text-anchor="middle">x₁</text><text class="tk" x="70" y="135" text-anchor="middle">x₂</text><text class="tk" x="70" y="215" text-anchor="middle">x₃</text>
+<text class="tk" x="270" y="95" text-anchor="middle">z₁</text><text class="tk" x="270" y="175" text-anchor="middle">z₂</text>
+<text class="tk" x="420" y="95" text-anchor="middle">h₁</text><text class="tk" x="420" y="175" text-anchor="middle">h₂</text>
+<text class="tm" x="345" y="82" text-anchor="middle">ReLU</text><text class="tm" x="345" y="162" text-anchor="middle">ReLU</text>
+<text class="tc mono" x="270" y="52" text-anchor="middle">+ b₁</text><text class="tc mono" x="270" y="132" text-anchor="middle">+ b₂</text>
+<text class="tm" x="70" y="250" text-anchor="middle">inputs, 3×1</text><text class="tm" x="345" y="250" text-anchor="middle">z = Wx + b, shapes (2×3)(3×1)+(2×1)</text>
+</g></svg></div>
+<h3>Worked example, a layer</h3>
+<span class="eq">W = [[1, 0, −1],   x = [2, 1, 3],   b = [0, −1]
+     [2, 1,  0]]
+z₁ = 1·2 + 0·1 + (−1)·3 + 0   = 2 + 0 − 3 + 0 = −1
+z₂ = 2·2 +  1·1 +  0·3  + (−1) = 4 + 1 + 0 − 1 = 4
+h = ReLU([−1, 4]) = [0, 4]</span>
+<h3>Shapes and parameter counts</h3>
+<p>Pick the sizes of a network D → H → K (inputs, hidden neurons, outputs). Each layer has a weight matrix (out × in) and a bias (out).</p>
+<label class="sl"><span>D inputs</span><input type="range" id="stD" min="1" max="10" step="1" value="3"><output id="stDO"></output></label>
+<label class="sl"><span>H hidden</span><input type="range" id="stH" min="1" max="10" step="1" value="4"><output id="stHO"></output></label>
+<label class="sl"><span>K outputs</span><input type="range" id="stK" min="1" max="10" step="1" value="1"><output id="stKO"></output></label>
+<div class="scroll"><table class="stack"><thead><tr><th>Tensor</th><th>Shape</th><th class="n">Count</th></tr></thead><tbody id="stTbl"></tbody></table></div>
+<p class="note">With D=3, H=4, K=1 the total is 12 + 4 + 4 + 1 = 21 parameters. The homework network (3072 → 4000 → 10) has 12,332,010.</p>
+<div class="diff"><h4>Looks alike: neuron vs layer vs network</h4><p>A neuron is one row of W. A layer is the whole W. A network is several W's with bends in between. "Wider" means more rows in a W; "deeper" means more W's.</p></div>
+</div></section>
+<section class="band" id="nonlin"><div class="in">
+<h2>Why the network needs a bend</h2>
+<p class="why"><b>Use case.</b> The chatbot at the bus stop must say "late" or "on time" from two readings. Suppose "late" happens when exactly one of two signals is on. Can a network built only from weighted sums do that? Try first, then see the proof.</p>
+
+<h3>1. Two linear layers are one linear layer</h3>
+<p>Feed the output of one layer into the next without a bend: ŷ = W₂(W₁x + b₁) + b₂. Multiply out:</p>
+<span class="eq">ŷ = W₂W₁ x + (W₂b₁ + b₂)  =  W' x + b'     with W' = W₂W₁ and b' = W₂b₁ + b₂</span>
+<p>One layer with weights W' and bias b' does exactly the same job, however many layers you stack. Below, nine sliders set a 2→2→1 network. The map shows where its output is positive (teal) or negative (coral). With the ReLU switch off, the boundary between the colors is always a straight line, and the readout shows the single equivalent layer.</p>
+<div class="two">
+<div>
+<div class="chartbox" id="colHost"><svg class="ch" id="colSvg" role="img" aria-label="Output sign over the input plane"></svg></div>
+</div>
+<div>
+<label class="sl"><span>W₁[1,1]</span><input type="range" id="cw11" min="-3" max="3" step="0.5" value="1"><output id="cw11O"></output></label>
+<label class="sl"><span>W₁[1,2]</span><input type="range" id="cw12" min="-3" max="3" step="0.5" value="-1"><output id="cw12O"></output></label>
+<label class="sl"><span>W₁[2,1]</span><input type="range" id="cw21" min="-3" max="3" step="0.5" value="1"><output id="cw21O"></output></label>
+<label class="sl"><span>W₁[2,2]</span><input type="range" id="cw22" min="-3" max="3" step="0.5" value="1"><output id="cw22O"></output></label>
+<label class="sl"><span>b₁[1]</span><input type="range" id="cb1" min="-3" max="3" step="0.5" value="0"><output id="cb1O"></output></label>
+<label class="sl"><span>b₁[2]</span><input type="range" id="cb2" min="-3" max="3" step="0.5" value="0"><output id="cb2O"></output></label>
+<label class="sl"><span>W₂[1]</span><input type="range" id="cv1" min="-3" max="3" step="0.5" value="1"><output id="cv1O"></output></label>
+<label class="sl"><span>W₂[2]</span><input type="range" id="cv2" min="-3" max="3" step="0.5" value="-1"><output id="cv2O"></output></label>
+<label class="sl"><span>b₂</span><input type="range" id="cb3" min="-3" max="3" step="0.5" value="0"><output id="cb3O"></output></label>
+<div class="row"><button id="colRelu" aria-pressed="false">ReLU between layers: off</button></div>
+<div class="sol" id="colRead"></div>
+</div>
+</div>
+<p class="note">Horizontal axis x₁, vertical axis x₂, both from −3 to 3. The sign is drawn where ŷ &gt; 0 versus ŷ &lt; 0.</p>
+
+<h3>2. XOR: no straight line works</h3>
+<p>XOR labels four points: (0,0) and (1,1) are "on time" (0), while (1,0) and (0,1) are "late" (1). A straight-line classifier says "late" on one side of a line. Drag the line and try to get all four right.</p>
+<div class="two">
+<div class="chartbox" id="xorHost"><svg class="ch" id="xorSvg" role="img" aria-label="Four XOR points and a movable line"></svg></div>
+<div>
+<label class="sl"><span>Line angle</span><input type="range" id="xorAng" min="0" max="359" step="1" value="45"><output id="xorAngO"></output></label>
+<label class="sl"><span>Line offset</span><input type="range" id="xorOff" min="-1" max="2" step="0.05" value="0.5"><output id="xorOffO"></output></label>
+<div class="read" id="xorRead"></div>
+<p class="note">The line is c·x₁ + s·x₂ = offset with (c, s) = (cos angle, sin angle). The side with the larger value is called "late". The flipped labeling is allowed too, so the readout shows the better of the two.</p>
+</div></div>
+<div class="diff"><h4>Proof it is impossible</h4>
+<p>Suppose a line puts (1,0) and (0,1) on the "late" side. Each side of a line is a half-plane, and if two points lie on one side then the whole segment between them does too. So the segment from (1,0) to (0,1) lies on the "late" side, including its midpoint (0.5, 0.5). The "on time" points (0,0) and (1,1) are on the other side, so the segment between them lies there, and its midpoint is also (0.5, 0.5). One point cannot be on both sides, so no line works.</p></div>
+
+<h3>3. A ReLU network that solves XOR</h3>
+<p>Take hidden weights W₁ = [[1,1],[1,1]], b₁ = [0, −1], output W₂ = [1, −2], b₂ = 0. Both hidden units see the sum x₁ + x₂; the second is shifted down by 1. Teaching numbers, not course data. Toggle the bend and look at the hidden units' outputs.</p>
+<div class="row"><button id="xorReluBtn" class="on">With ReLU</button><button id="xorLinBtn">Without (identity)</button></div>
+<div class="two">
+<div class="scroll"><table class="stack"><thead><tr><th>x</th><th>z = W₁x + b₁</th><th id="xorHH">h = ReLU(z)</th><th>ŷ = h₁ − 2h₂</th><th>label</th></tr></thead><tbody id="xorTbl"></tbody></table></div>
+<div class="chartbox" id="hidHost"><svg class="ch" id="hidSvg" role="img" aria-label="The four points in hidden space"></svg></div>
+</div>
+<p id="xorVerdict"></p>
+<p>With the bend, the hidden layer moves the two "late" points onto the same spot (1, 0) and leaves the "on time" points at (0,0) and (2,1), so a single threshold on ŷ separates them. Without the bend the four points land on one straight line in hidden space, with the "late" points in the middle, and nothing helps.</p>
+
+<h3>4. Stacking linear layers cannot bend</h3>
+<p>First, random linear networks. Pick a depth and width, generate 300 random networks with no activation, and count how many reach 4 of 4 on XOR with the best possible threshold. Then do the same with ReLU for contrast (random weights, no training).</p>
+<label class="sl"><span>Layers</span><input type="range" id="rnDepth" min="1" max="6" step="1" value="3"><output id="rnDepthO"></output></label>
+<label class="sl"><span>Width</span><input type="range" id="rnWidth" min="2" max="12" step="1" value="6"><output id="rnWidthO"></output></label>
+<div class="row"><button id="rnGo">Run 300 random networks</button></div>
+<div class="bars" id="rnBars"></div>
+<p>Now training. Gradient descent on XOR with 4 points, width and depth as set, linear versus ReLU. The linear network's loss stops at 0.125 (it predicts 0.5 for everything: ½·0.5² per point). It stays there however long you train.</p>
+<label class="sl"><span>Epochs</span><input type="range" id="trEp" min="200" max="3000" step="200" value="2000"><output id="trEpO"></output></label>
+<label class="sl"><span>Hidden width</span><input type="range" id="trW" min="2" max="16" step="2" value="8"><output id="trWO"></output></label>
+<label class="sl"><span>Layers</span><input type="range" id="trD" min="2" max="5" step="1" value="3"><output id="trDO"></output></label>
+<div class="row"><button id="trGo">Train both</button></div>
+<div class="chartbox" id="trHost"><svg class="ch" id="trSvg" role="img" aria-label="Training loss, linear versus ReLU"></svg></div>
+<div class="read" id="trRead"></div>
+<p class="note">Each curve is the best of 6 random starts, and the update clips the gradient (rescales it when its length passes 1) so the deep, wide settings do not blow up. If a run still produces a non-finite loss the page prints "diverged". Some ReLU runs get stuck above 0 (try width 2 with 4 layers): a hidden unit whose gate is closed on all four points gets no gradient, so that start never recovers and a different start is needed.</p>
+<div class="diff"><h4>Minimum rule</h4><p>Without a nonlinearity the whole network is one linear map, so what it can represent never goes beyond one line. A nonlinearity between layers is what lets a hidden layer rearrange the data so a line works afterward.</p></div>
+</div></section>
+
+<section class="band" id="act"><div class="in">
+<h2>Which bend? Five activations side by side</h2>
+<p class="why"><b>Use case.</b> The bend sits between layers, and training sends gradients backward through it. So we need two plots per activation: the function f and its slope f′. Pick one and drag x.</p>
+<div class="tabs" id="actTabs" role="group" aria-label="Choose an activation"></div>
+<div class="two">
+<div class="chartbox" id="actFHost"><svg class="ch" id="actFSvg" role="img" aria-label="Activation function"></svg></div>
+<div class="chartbox" id="actDHost"><svg class="ch" id="actDSvg" role="img" aria-label="Activation derivative"></svg></div>
+</div>
+<label class="sl"><span>x</span><input type="range" id="actX" min="-6" max="6" step="0.1" value="1.5"><output id="actXO"></output></label>
+<div class="scroll"><table class="stack"><thead><tr><th>Activation</th><th>Formula</th><th class="n">f(x)</th><th class="n">f′(x)</th><th>Verdict</th></tr></thead><tbody id="actTbl"></tbody></table></div>
+<p>Step has slope 0 everywhere it is defined, so no learning signal flows through it. Sigmoid and tanh squash big inputs: their slope is nearly 0 for |x| beyond a few units, and sigmoid's slope never exceeds 0.25. ReLU has slope exactly 1 for positive inputs and costs one comparison. At x = 0 ReLU has a corner; this course sets <b>ReLU′(0) = 0</b>. Leaky ReLU gives the negative side a small slope (0.1 here) so no input is ever completely silent; it is covered later (optimization lecture), so this is only a preview.</p>
+<h3>Why ReLU wins: best-case slope through 10 layers</h3>
+<p>In backprop each layer multiplies the gradient by the activation's slope. Take the best slope each activation ever has and multiply it 10 times.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Activation</th><th class="n">Best slope</th><th class="n">Best slope¹⁰</th></tr></thead><tbody id="actDeep"></tbody></table></div>
+<h3>Beyond lectures: the dead-ReLU caveat</h3>
+<p>A ReLU unit computes z = w·x + b. If z ≤ 0 for every training input, its gate is closed everywhere, its gradient is exactly 0, and it stops learning. Five inputs x = −2, −1, 0, 1, 2 go through one unit. Drag the bias down.</p>
+<label class="sl"><span>weight w</span><input type="range" id="dzW" min="-2" max="2" step="0.5" value="1"><output id="dzWO"></output></label>
+<label class="sl"><span>bias b</span><input type="range" id="dzB" min="-6" max="3" step="0.5" value="0"><output id="dzBO"></output></label>
+<div class="grid-k" id="dzGrid" style="grid-template-columns:repeat(5,minmax(0,1fr))"></div>
+<p id="dzNote"></p>
+</div></section>
+<section class="band" id="fwd"><div class="in">
+<h2>The forward pass by hand</h2>
+<p class="why"><b>Use case.</b> The app takes today's two readings and produces one guess. The <b>forward pass</b> is that recipe run left to right: every value is computed from values to its left. Backprop will reuse every one of these values, so write them down.</p>
+<p><b>Course network.</b> Input x (2×1), hidden size 2, one output:</p>
+<span class="eq">z = W₁x + b₁      W₁: 2×2,  x: 2×1,  b₁: 2×1  →  z: 2×1
+h = ReLU(z)       element by element           →  h: 2×1
+ŷ = W₂h + b₂      W₂: 1×2,  h: 2×1,  b₂: 1×1  →  ŷ: 1×1
+L = ½(ŷ − y)²     y: the true answer, 1×1     →  L: one number</span>
+<p>The ½ is a convenience so that the slope of L with respect to ŷ is exactly ŷ − y. A textbook may drop the ½ or average over many examples; the course uses the form above for one example.</p>
+<h3>The computation graph</h3>
+<p>A <b>computation graph</b> draws each value as a circle and each operation as an arrow. Boxes are parameters (training changes them); circles are values computed from the input.</p>
+<div class="scroll"><svg class="ch netwrap" style="min-width:680px" viewBox="0 0 700 220" role="img" aria-label="Computation graph from x through z, h, y-hat to the loss L">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="fm"/></marker></defs>
+<g class="nofill">
+<line class="sm" stroke-width="1.6" x1="78" y1="120" x2="150" y2="120" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="206" y1="120" x2="272" y2="120" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="328" y1="120" x2="404" y2="120" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="460" y1="120" x2="552" y2="120" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="130" y1="62" x2="170" y2="100" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="215" y1="62" x2="190" y2="100" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="380" y1="62" x2="420" y2="100" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="470" y1="62" x2="440" y2="100" marker-end="url(#ar)"/>
+<line class="sm" stroke-width="1.6" x1="610" y1="180" x2="590" y2="144" marker-end="url(#ar)"/>
+</g>
+<rect class="fk st" x="95" y="30" width="60" height="32" rx="6"/><text class="tt" x="125" y="51" text-anchor="middle">W₁ 2×2</text>
+<rect class="fk st" x="190" y="30" width="60" height="32" rx="6"/><text class="tt" x="220" y="51" text-anchor="middle">b₁ 2×1</text>
+<rect class="fk st" x="350" y="30" width="60" height="32" rx="6"/><text class="tt" x="380" y="51" text-anchor="middle">W₂ 1×2</text>
+<rect class="fk st" x="445" y="30" width="60" height="32" rx="6"/><text class="tt" x="475" y="51" text-anchor="middle">b₂ 1×1</text>
+<circle class="nd" cx="50" cy="120" r="28"/><text class="tk" x="50" y="125" text-anchor="middle">x</text>
+<circle class="nd" cx="178" cy="120" r="28"/><text class="tk" x="178" y="125" text-anchor="middle">z</text>
+<circle class="nd" cx="300" cy="120" r="28"/><text class="tk" x="300" y="125" text-anchor="middle">h</text>
+<circle class="nd" cx="432" cy="120" r="28"/><text class="tk" x="432" y="125" text-anchor="middle">ŷ</text>
+<circle class="nd" cx="580" cy="120" r="28"/><text class="tk" x="580" y="125" text-anchor="middle">L</text>
+<rect class="fg st" x="585" y="180" width="50" height="30" rx="6"/><text class="tk" x="610" y="200" text-anchor="middle">y</text>
+<text class="tm" x="114" y="106" text-anchor="middle">① W₁x + b₁</text>
+<text class="tm" x="240" y="106" text-anchor="middle">② ReLU</text>
+<text class="tm" x="366" y="106" text-anchor="middle">③ W₂h + b₂</text>
+<text class="tm" x="506" y="106" text-anchor="middle">④ ½(ŷ−y)²</text>
+<text class="tm" x="50" y="170" text-anchor="middle">2×1</text><text class="tm" x="178" y="170" text-anchor="middle">2×1</text><text class="tm" x="300" y="170" text-anchor="middle">2×1</text><text class="tm" x="432" y="170" text-anchor="middle">1×1</text><text class="tm" x="580" y="170" text-anchor="middle">scalar</text>
+<text class="tm" x="20" y="215">Forward = left to right. Backward (next sections) = right to left along the same arrows.</text>
+</svg></div>
+<h3>Try your own numbers</h3>
+<p>Edit any entry. The four forward steps recompute with every multiplication written out.</p>
+<div class="edit" id="fwdEd"></div>
+<div class="sol tight" id="fwdOut"></div>
+<div class="diff"><h4>Worked example (by hand, case with an off unit)</h4>
+<span class="eq">x = [3, 1]   W₁ = [[1, −2], [−1, 1]]   b₁ = [0, 1]   W₂ = [2, −1]   b₂ = 2   y = 1
+z₁ = 1·3 + (−2)·1 + 0 = 1       z₂ = (−1)·3 + 1·1 + 1 = −1
+h₁ = max(0, 1) = 1              h₂ = max(0, −1) = 0     (unit 2 is off)
+ŷ  = 2·1 + (−1)·0 + 2 = 4
+L  = ½(4 − 1)² = ½·9 = 4.5</span>
+<p>These are the hero numbers. Press the ReLU′(0)=0 rule into memory: when z is exactly 0, the unit counts as off for the backward pass.</p></div>
+</div></section>
+
+<section class="band" id="deriv"><div class="in">
+<h2>Slopes, chains and branches</h2>
+<p class="why"><b>Use case.</b> The guess was too low. Which of the dozens of numbers inside the network should change, and by how much? You need, for each number, how much a nudge to it moves the final error. That is a slope, and the network is a chain of small steps, so slopes multiply along the chain.</p>
+
+<h3>1. Slope as "output movement per nudge"</h3>
+<p>Take f(x) = x². Nudge x by a small amount e and compare. The ratio (f(x+e) − f(x)) / e approaches the slope as e shrinks. For x² the exact slope is 2x.</p>
+<label class="sl"><span>x</span><input type="range" id="dvX" min="-3" max="3" step="0.5" value="3"><output id="dvXO"></output></label>
+<label class="sl"><span>nudge size</span><input type="range" id="dvE" min="0" max="4" step="1" value="0"><output id="dvEO"></output></label>
+<div class="read" id="dvRead"></div>
+
+<h3>2. Chain rule: multiply slopes along a path</h3>
+<p>Three boxes in a row: u = 3x, then v = u², then the output is v. Each arrow has its own slope: du/dx = 3, dv/du = 2u. A nudge of x moves u by 3 times as much, and that moves v by 2u times as much, so the total slope is the product.</p>
+<div class="two">
+<div class="scroll"><svg class="ch" id="chSvg" style="min-width:420px" viewBox="0 0 440 130" role="img" aria-label="Chain x to u to v with slopes on arrows"></svg></div>
+<div>
+<label class="sl"><span>x</span><input type="range" id="chX" min="-2" max="2" step="0.5" value="1"><output id="chXO"></output></label>
+<div class="read" id="chRead"></div>
+</div></div>
+<span class="eq">d(out)/dx = (du/dx)·(dv/du) = 3 · 2u = 3 · 2(3x) = 18x     at x = 1: 18</span>
+
+<h3>3. Two paths to the loss: add them</h3>
+<p>The lecture example is f = (a + b)(b + c). The variable b reaches f along two paths: through p = a + b and through q = b + c. Each path contributes its own product of slopes, and the contributions <b>add</b>.</p>
+<div class="two">
+<div class="scroll"><svg class="ch" id="brSvg" style="min-width:420px" viewBox="0 0 440 240" role="img" aria-label="Two paths from b to f"></svg></div>
+<div>
+<label class="sl"><span>a</span><input type="range" id="brA" min="-4" max="4" step="1" value="-1"><output id="brAO"></output></label>
+<label class="sl"><span>b</span><input type="range" id="brB" min="-4" max="4" step="1" value="3"><output id="brBO"></output></label>
+<label class="sl"><span>c</span><input type="range" id="brC" min="-4" max="6" step="1" value="4"><output id="brCO"></output></label>
+<div class="read" id="brRead"></div>
+</div></div>
+<span class="eq">path 1: b → p → f :  (∂p/∂b)(∂f/∂p) = 1 · q
+path 2: b → q → f :  (∂q/∂b)(∂f/∂q) = 1 · p
+∂f/∂b = q + p        a = −1, b = 3, c = 4:  p = 2, q = 7,  ∂f/∂b = 7 + 2 = 9</span>
+<div class="diff"><h4>Minimum rules</h4><p><b>Chain:</b> multiply the slopes along one path. <b>Branch:</b> add the totals of different paths. Backprop is these two rules applied from the loss backward, so each value is computed once and reused.</p></div>
+</div></section>
+
+<section class="band" id="backprop"><div class="in">
+<h2>Backprop for this network, one quantity at a time</h2>
+<p class="why"><b>Use case.</b> The guess ŷ was 4 minutes and the truth y was 1. Work backward from the loss. Each quantity below uses only the one just before it plus a value saved from the forward pass. Notation: ∂L/∂v is "how many times a nudge of v moves L"; it always has the same shape as v.</p>
+
+<h3>The six rules (eight gradients), in the order you compute them</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Quantity</th><th>Formula</th><th>Shape</th><th>Why (chain rule)</th></tr></thead><tbody>
+<tr><td data-l="#">1</td><td data-l="Quantity">δ = ∂L/∂ŷ</td><td data-l="Formula" class="m">ŷ − y</td><td data-l="Shape">1×1</td><td data-l="Why">L = ½(ŷ−y)², slope of a square is 2·(½)(ŷ−y).</td></tr>
+<tr><td data-l="#">2</td><td data-l="Quantity">∂L/∂W₂, ∂L/∂b₂</td><td data-l="Formula" class="m">δhᵀ ,  δ</td><td data-l="Shape">1×2 ,  1×1</td><td data-l="Why">ŷ = W₂h + b₂: nudging W₂[j] moves ŷ by h_j; nudging b₂ moves ŷ by 1.</td></tr>
+<tr><td data-l="#">3</td><td data-l="Quantity">∂L/∂h</td><td data-l="Formula" class="m">W₂ᵀδ</td><td data-l="Shape">2×1</td><td data-l="Why">Nudging h_j moves ŷ by W₂[j]. Transpose explained below.</td></tr>
+<tr><td data-l="#">4</td><td data-l="Quantity">∂L/∂z</td><td data-l="Formula" class="m">∂L/∂h ⊙ 1[z&gt;0]</td><td data-l="Shape">2×1</td><td data-l="Why">ReLU slope is 1 where z&gt;0 and 0 elsewhere (including z=0). ⊙ multiplies entry by entry.</td></tr>
+<tr><td data-l="#">5</td><td data-l="Quantity">∂L/∂W₁, ∂L/∂b₁</td><td data-l="Formula" class="m">(∂L/∂z)xᵀ ,  ∂L/∂z</td><td data-l="Shape">2×2 ,  2×1</td><td data-l="Why">Same as rule 2 one layer earlier: z = W₁x + b₁.</td></tr>
+<tr><td data-l="#">6</td><td data-l="Quantity">∂L/∂x</td><td data-l="Formula" class="m">W₁ᵀ(∂L/∂z)</td><td data-l="Shape">2×1</td><td data-l="Why">Same as rule 3 one layer earlier. Needed only if something upstream consumes x.</td></tr>
+</tbody></table></div>
+<p class="note">Rules 2 and 5 each give two gradients (weight and bias), so the six rules produce eight gradients. The stepper below has one step per rule on the way back, so it has 10 steps in all: 4 forward (z, h, ŷ, L) and 6 backward.</p>
+
+<h3>Why the transpose appears: a 2×2 written out</h3>
+<p>Take a layer z = Wv with W of shape 2×2. Written out, z₁ = W₁₁v₁ + W₁₂v₂ and z₂ = W₂₁v₁ + W₂₂v₂. Suppose g₁ and g₂ are the known values ∂L/∂z₁ and ∂L/∂z₂. The variable v₁ reaches L along two paths, through z₁ and through z₂, so the paths add:</p>
+<span class="eq">∂L/∂v₁ = W₁₁·g₁ + W₂₁·g₂      (first COLUMN of W dotted with g)
+∂L/∂v₂ = W₁₂·g₁ + W₂₂·g₂      (second COLUMN of W dotted with g)
+so ∂L/∂v = Wᵀ g    because the columns of W are the rows of Wᵀ.
+∂L/∂W₁₁ = g₁·v₁ ,  ∂L/∂W₁₂ = g₁·v₂ ,  ∂L/∂W₂₁ = g₂·v₁ ,  ∂L/∂W₂₂ = g₂·v₂     so ∂L/∂W = g vᵀ</span>
+<p>Try numbers in the mini-lab. The shapes always check out: (2×2)ᵀ(2×1) gives 2×1, the shape of v.</p>
+<p><b>Three inputs.</b> The same two formulas work when the layer has three inputs. Take W₁ of shape 2×3 = [[1, 2, 0], [−1, 1, 3]], x = [2, −1, 1] (so xᵀ is 1×3) and ∂L/∂z = [3, −2] (2×1):</p>
+<span class="eq">∂L/∂W₁ = (∂L/∂z) xᵀ = [[3·2, 3·(−1), 3·1], [−2·2, −2·(−1), −2·1]] = [[6, −3, 3], [−4, 2, −2]]     shape 2×3, the shape of W₁
+∂L/∂x  = W₁ᵀ(∂L/∂z)  = [1·3 + (−1)(−2), 2·3 + 1·(−2), 0·3 + 3·(−2)] = [5, 4, −6]     shape 3×1, the shape of x</span>
+<div class="edit" id="tpEd">
+<label>W₁₁<input type="number" id="tpW11" value="2" step="1"></label><label>W₁₂<input type="number" id="tpW12" value="-1" step="1"></label>
+<label>W₂₁<input type="number" id="tpW21" value="0" step="1"></label><label>W₂₂<input type="number" id="tpW22" value="3" step="1"></label>
+<label>v₁<input type="number" id="tpV1" value="1" step="1"></label><label>v₂<input type="number" id="tpV2" value="2" step="1"></label>
+<label>g₁<input type="number" id="tpG1" value="4" step="1"></label><label>g₂<input type="number" id="tpG2" value="-1" step="1"></label>
+</div>
+<div class="sol tight" id="tpOut"></div>
+
+<h3>Step through it</h3>
+<p>Edit the numbers if you like, then press Next. Forward arrows light up teal, then each backward quantity lights up coral and its number fills in.</p>
+<div class="edit" id="bpEd"></div>
+<div class="scroll"><svg class="ch netwrap" id="bpSvg" viewBox="0 0 640 310" role="img" aria-label="The network with forward values and backward gradients"></svg></div>
+<div class="row"><button id="bpBack">Back</button><button id="bpNext">Next</button><button id="bpPlay">Play</button><button id="bpReset">Reset</button><span class="note" id="bpStepNo"></span></div>
+<div class="sol tight" id="bpPanel" aria-live="polite"></div>
+<details><summary>All ten steps, with every multiplication</summary><div class="sol tight" id="bpAll"></div></details>
+<h3>Every gradient, and a shape check</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Variable</th><th>Shape</th><th>Value</th><th>Its gradient</th><th>Gradient shape</th></tr></thead><tbody id="bpTbl"></tbody></table></div>
+<div class="diff"><h4>Minimum rule: shape check</h4><p>The gradient of anything has exactly the shape of that thing. If you ever get a 1×2 where you needed a 2×1, a transpose is wrong. W₁ is 2×2, so ∂L/∂W₁ must be 2×2: a column (2×1) times a row (1×2) is 2×2.</p></div>
+<div class="diff"><h4>Looks alike: ∂L/∂x vs ∂L/∂W₁</h4><p>Both come from z = W₁x + b₁ but they answer different questions. ∂L/∂W₁ = (∂L/∂z)xᵀ is a gradient for a <b>parameter</b>, and training uses it. ∂L/∂x = W₁ᵀ(∂L/∂z) is a gradient for an <b>input</b>; the data is not updated, so it is computed only to pass backward to an earlier layer. In this network x is the data, so you can skip ∂L/∂x unless the exam asks for it.</p></div>
+<p class="note">Course convention for the corner: ReLU′(0) = 0. PyTorch also uses 0 there, and the choice matters only when z is exactly 0.</p>
+</div></section>
+
+<section class="band" id="sign"><div class="in">
+<h2>Which way does a parameter move?</h2>
+<p class="why"><b>Use case.</b> The app guessed 4 minutes late, the truth was 1. Read the sign of each gradient, say which way the update moves its parameter, then check the whole gradient with a method that needs no calculus.</p>
+<p><b>Update rule.</b> With learning rate lr: <b>w ← w − lr · ∂L/∂w</b>. A negative gradient (raising w lowers L) makes w go up; a positive gradient makes it go down; zero means it stays.</p>
+<p>For b₂ the chain is short: ∂L/∂b₂ = δ = ŷ − y = 4 − 1 = 3. Because the gradient is positive, w ← w − lr·3 lowers b₂, so the next guess falls toward the target. Drag the hero's target above ŷ and δ flips sign, so the same update moves b₂ the other way. Choose any parameter of the network from the step-through above (it uses those numbers):</p>
+<div class="row"><label for="sgP">Parameter</label><select id="sgP" style="min-height:44px;font:16px var(--mono)"></select></div>
+<label class="sl"><span>learning rate</span><input type="range" id="sgLr" min="0.05" max="1" step="0.05" value="0.1"><output id="sgLrO"></output></label>
+<label class="sl"><span>nudge 10⁻ᵏ</span><input type="range" id="sgEps" min="1" max="6" step="1" value="4"><output id="sgEpsO"></output></label>
+<div class="read" id="sgRead"></div>
+<div class="sol tight" id="sgSteps"></div>
+<h3>Check with finite differences</h3>
+<p>Nudge the parameter by +e and by −e, rerun the forward pass each time, and compare the losses:</p>
+<span class="eq">∂L/∂w ≈ ( L(w + e) − L(w − e) ) / (2e)</span>
+<p>The result should match the backprop number to many digits. As a slow method it is exact enough for a debugging check, but it costs <b>two forward passes for every parameter</b>. Backprop gets every gradient from <b>one forward and one backward pass</b>, at a small constant multiple of the cost of one forward pass.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Network</th><th class="n">Parameters P</th><th class="n">Finite differences</th><th class="n">Backprop</th></tr></thead><tbody id="sgCost"></tbody></table></div>
+<div class="diff"><h4>Beyond lectures</h4><p>This central-difference check is the "gradient check" used to debug a hand-written backward pass. Use it on a tiny network, never in training.</p></div>
+</div></section>
+<section class="band" id="init"><div class="in">
+<h2>Initialization: where the weights start</h2>
+<p class="why"><b>Use case.</b> Before the app has seen a single bus, every weight needs some starting value. Starting them all at zero feels neutral. Train the small 2→2→1 network below on four teaching points and see what that does. (Teaching numbers, not course data: inputs (1,0), (0,1), (1,1), (2,1) with targets 1, 1, 0, 1, which is |x₁ − x₂|; learning rate 0.05, full batch.) This target needs two different hidden units, so it shows what identical units cost.</p>
+<div class="tabs" id="inTabs" role="group" aria-label="Initialization"><button id="inZ" class="on">All zeros</button><button id="inE">All equal (0.5)</button><button id="inR">Small random</button></div>
+<div class="row"><button id="inS1">Train 1 step</button><button id="inS10">Train 10 steps</button><button id="inS200">Train 200 steps</button><button id="inRst">Reset</button></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Parameter</th><th class="n">Row/entry 1</th><th class="n">Row/entry 2</th></tr></thead><tbody id="inTbl"></tbody></table></div>
+<div class="read" id="inRead"></div>
+<p id="inExplain"></p>
+<h3>Why zeros fail, written out</h3>
+<p>With every weight 0, z = b₁ = 0 for every input, so h = ReLU(0) = 0 and ŷ = b₂. The backward pass gives ∂L/∂W₂ = δhᵀ = 0 because h = 0. It gives ∂L/∂z = (W₂ᵀδ) ⊙ 1[z&gt;0] = 0 for two reasons at once: W₂ = 0 and ReLU′(0) = 0. So only b₂ moves, and the network learns "predict the average" and nothing else.</p>
+<p>All-equal starts fail more quietly. If both hidden units start identical, they receive identical gradients, so they stay identical forever (<b>symmetry</b>). Two units behaving as one wastes the width, and the target above needs two different units, so the loss stalls. Small <b>random</b> weights break the tie, so each unit can learn a different feature.</p>
+<h3>Scale: too small vanishes, too big explodes</h3>
+<p>Weights drawn at scale c·√(2/fan_in) (c = 1 is the Kaiming scale used in the homework's <code>random_weight</code>). <b>Xavier</b> initialization, the one the lecture teaches, uses scale √(1/fan_in) to keep the variance of the values steady for tanh and sigmoid. <b>Kaiming</b> uses √(2/fan_in), which doubles the variance because ReLU zeroes about half of its inputs. Push a random vector through 10 ReLU layers of width 64 and look at how big it is at the end compared with the start.</p>
+<label class="sl"><span>scale c</span><input type="range" id="scC" min="0.3" max="3" step="0.1" value="1"><output id="scCO"></output></label>
+<div class="read" id="scRead"></div>
+<p class="note">Each layer multiplies the typical size by about c, so after 10 layers the size is about c¹⁰. The same happens to gradients on the way back. When the factor is too big, the practical fix for exploding gradients is <b>gradient clipping</b>: rescale the gradient whenever its length passes a limit.</p>
+<div class="diff"><h4>Looks alike: zero weights vs zero bias</h4><p>Zero biases are fine (the homework starts them at 0). Zero <b>weights</b> are what cause symmetry. Zero weights and a dead ReLU unit both look like "zero gradient" but have different causes: see the Looks-alike section.</p></div>
+</div></section>
+
+<section class="band" id="deep"><div class="in">
+<h2>Deep networks, vanishing gradients, residual connections</h2>
+<p class="why"><b>Use case.</b> A bigger transit model stacks 10 layers. The error signal must travel back through all 10. Each layer multiplies it by a slope. What happens when each slope is below 1?</p>
+<h3>1. A product of many slopes</h3>
+<p>Backprop through k layers multiplies k slopes together. If each is a, the gradient reaching the first layer is aᵏ.</p>
+<label class="sl"><span>slope a</span><input type="range" id="vgS" min="0.1" max="1.2" step="0.05" value="0.5"><output id="vgSO"></output></label>
+<label class="sl"><span>layers k</span><input type="range" id="vgK" min="1" max="30" step="1" value="10"><output id="vgKO"></output></label>
+<div class="read" id="vgRead"></div>
+<div class="bars" id="vgBars"></div>
+<span class="eq">a = 0.5, k = 10:   0.5 × 0.5 × … (10 times) = 0.5¹⁰ = 1/1024 ≈ 0.000977</span>
+<p>The first layers get almost no signal, so they barely learn. This is the <b>vanishing gradient</b>. The mirror image, slopes above 1, makes the gradient explode. Sigmoid's slope is at most 0.25, which is why deep sigmoid networks stall.</p>
+
+<h3>2. The residual block</h3>
+<p>A <b>residual block</b> keeps the input and adds a correction: the output is y = x + G(x), where G is the layer's own computation (for example W then ReLU). The arrow that carries x around G is the <b>skip connection</b>. The course writes this block with a layer index, and the idea is the same.</p>
+<div class="scroll"><svg class="ch" style="min-width:420px;max-height:230px" viewBox="0 0 460 210" role="img" aria-label="Residual block: x goes through G and is added to x">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="fm"/></marker></defs>
+<g class="nofill"><line class="sm" stroke-width="1.8" x1="40" y1="110" x2="150" y2="110" marker-end="url(#ar2)"/><line class="sm" stroke-width="1.8" x1="250" y1="110" x2="332" y2="110" marker-end="url(#ar2)"/><line class="sm" stroke-width="1.8" x1="366" y1="110" x2="430" y2="110" marker-end="url(#ar2)"/>
+<path class="si" stroke-width="3" d="M80 110 V45 H349 V92" marker-end="url(#ar2)"/></g>
+<rect class="fk st" x="150" y="85" width="100" height="50" rx="8"/><text class="tk" x="200" y="115" text-anchor="middle">G(x)</text>
+<circle class="nd" cx="349" cy="110" r="17"/><text class="tk" x="349" y="116" text-anchor="middle">+</text>
+<text class="tk" x="30" y="132" text-anchor="middle">x</text><text class="tk" x="440" y="132" text-anchor="middle">y</text>
+<text class="tt" x="210" y="36" text-anchor="middle">skip connection (carries x unchanged)</text>
+<text class="tm" x="200" y="160" text-anchor="middle">the layer learns only the correction G</text>
+</svg></div>
+<h3>3. Why a direct path stays: the slope of x + G(x)</h3>
+<p>Scalar case first. Let y = x + g(x). The slope of x with respect to x is 1, so</p>
+<span class="eq">dy/dx = 1 + g′(x)</span>
+<p>For vectors, the slope of each output entry with respect to each input entry forms a table called the <b>Jacobian</b>. Per entry the same holds, so the matrix is the identity plus G's Jacobian. The identity matrix has 1 on the diagonal and 0 elsewhere.</p>
+<p>Now chain two blocks and call the two Jacobians of G by the names A and B. Multiplying out the two factors gives four terms:</p>
+<span class="eq">(identity + A)(identity + B) = identity + A + B + AB</span>
+<p>The first term is a <b>direct path</b> from the last block to the first with nothing multiplying the gradient. For k blocks the expansion has one term with no G at all, k terms with one G, and so on. The gradient only vanishes if G's slope cancels the identity (for example a = −1 in the scalar case). When G is small, 1 + a is close to 1 and the signal passes almost unchanged.</p>
+<h3>4. Plain stack vs residual stack: side by side</h3>
+<p>Per layer, a plain layer multiplies the gradient by a; a residual layer multiplies it by 1 + a. Log-scale chart of the gradient reaching layer 1 after k layers.</p>
+<label class="sl"><span>slope a</span><input type="range" id="dpA" min="-0.5" max="0.9" step="0.05" value="0.1"><output id="dpAO"></output></label>
+<label class="sl"><span>layers k</span><input type="range" id="dpK" min="1" max="40" step="1" value="10"><output id="dpKO"></output></label>
+<div class="chartbox" id="dpHost"><svg class="ch" id="dpSvg" role="img" aria-label="Gradient after k layers, plain versus residual, log scale"></svg></div>
+<div class="read" id="dpRead"></div>
+<p class="note" id="dpTblNote"></p>
+<div class="scroll"><table class="stack"><thead><tr><th>Terms with m factors of a</th><th class="n">How many</th><th class="n">Value</th></tr></thead><tbody id="dpTbl"></tbody></table></div>
+<div class="diff"><h4>Beyond lectures</h4><p>The chart with a = 0.9 shows (1+a)ᵏ growing quickly, and with a = −0.5 the factor 1 + a is 0.5, so the curve falls toward 0 like the plain stack with slope 0.5. A residual stack keeps a direct path, but it does not promise a healthy gradient for every G. Real residual networks add normalization layers and start G near zero so that 1 + a stays near 1. Exploding gradients are handled in practice by <b>gradient clipping</b>: rescale the gradient when its norm passes a limit.</p></div>
+<div class="diff"><h4>Looks alike: skip connection vs a weight equal to 1</h4><p>A weight is a parameter that training can change. The skip connection is wiring: it adds x itself, always, with no parameter. A layer with weight 1 still multiplies the gradient by 1 only until its weight changes; the identity path in x + G(x) never changes.</p></div>
+</div></section>
+
+<section class="band" id="alike"><div class="in">
+<h2>Looks alike, behaves differently</h2>
+<div class="cards">
+<div class="diff"><h4>Dead ReLU unit vs zero weight</h4><p>Zero weight: a value, still trainable. Dead unit: z ≤ 0 on all training inputs, gate closed, gradient exactly 0 for the unit's W₁ row and b₁ entry. Its outgoing W₂ entry is also stuck, for a different reason: h = 0 multiplies it. Two different reasons for zero. A dead unit stays stuck only while the weights feeding it stay as they are; if upstream weights move, its inputs shift and it can wake up.</p></div>
+<div class="diff"><h4>∂L/∂x vs ∂L/∂W₁</h4><p>Both flow from ∂L/∂z. ∂L/∂W₁ = (∂L/∂z)xᵀ updates a parameter. ∂L/∂x = W₁ᵀ(∂L/∂z) goes to the input; inputs are data, not updated. It matters only when there is another layer behind x.</p></div>
+<div class="diff"><h4>Residual skip vs weight equal to 1</h4><p>The skip is a parameter-free wire. A weight of 1 is a learnable number. In x + G(x) the slope is 1 plus G's slope, with the 1 always present; with a weight w the factor is w and can drift away from 1.</p></div>
+<div class="diff"><h4>Parameter vs activation</h4><p>Parameters (W, b) persist between examples and training changes them. Activations (z, h, ŷ) are recomputed for each example. We take ∂L/∂activation to pass the signal along, and ∂L/∂parameter to update. A gradient exists for both; only parameters use it.</p></div>
+<div class="diff"><h4>Gradient shape vs variable shape</h4><p>∂L/∂W₂ for a 1×2 matrix W₂ is 1×2: δhᵀ with δ 1×1 and h 2×1. ∂L/∂h for a 2×1 vector is 2×1: W₂ᵀδ. Never mix: a result of the wrong shape means a missing transpose.</p></div>
+<div class="diff"><h4>Loss L vs prediction ŷ</h4><p>L is one number for the whole example; ŷ is the network's output. Every backward chain starts at L, whose slope with respect to ŷ is δ = ŷ − y.</p></div>
+</div>
+</div></section>
+<section class="band" id="code"><div class="in">
+<h2>Code it</h2>
+<p class="why"><b>Use case.</b> The transit model has to run on a computer. Each block below gives the idea as pseudocode with a shape on every line, then the PyTorch version, then the homework function it matches. These show the pattern; they are not the full homework solutions.</p>
+<p class="note">Shape comments use (rows, columns). N is the batch size, D inputs, H hidden, K outputs. The course writes the math for one example with column vectors; PyTorch code works on a batch of N rows, so weights appear transposed.</p>
+<div class="codehead"><b>1. Forward pass, pseudocode with a shape on every line (loop version first)</b><button type="button" data-copy="code0">Copy</button></div>
+<pre id="code0"><code># one example, course convention: column vectors
+# x: (D,)   W1: (H,D)   b1: (H,)   W2: (K,H)   b2: (K,)   [K = 1 here]
+for i in range(H):                        # i: scalar index over hidden units
+    z[i] = b1[i]                          # scalar
+    for j in range(D):                    # j: scalar index over inputs
+        z[i] = z[i] + W1[i][j] * x[j]     # scalar += scalar * scalar
+    h[i] = max(0, z[i])                   # scalar
+# vectorized: the same thing, loops gone
+z    = W1 @ x + b1                        # (H,D)@(D,)+(H,) -&gt; (H,)
+h    = max(0, z)                          # (H,) -&gt; (H,), element by element
+yhat = W2 @ h + b2                        # (K,H)@(H,)+(K,) -&gt; (K,)
+L    = 0.5 * sum((yhat - y) ** 2)         # (K,) -&gt; scalar</code></pre>
+<p class="note">Homework link: this is the math inside two_layer_fc (Part II). The notebook uses the row-vector layout, shown in block 3.</p>
+<div class="codehead"><b>2. Backward pass, pseudocode with a shape on every line</b><button type="button" data-copy="code1">Copy</button></div>
+<pre id="code1"><code>delta = yhat - y                          # (K,)
+dW2   = outer(delta, h)                   # (K,) x (H,) -&gt; (K,H)   same as delta hT
+db2   = delta                             # (K,)
+dh    = W2.T @ delta                      # (H,K)@(K,) -&gt; (H,)
+dz    = dh * (z &gt; 0)                      # (H,)*(H,) -&gt; (H,)   gate: 1 where z&gt;0, else 0
+dW1   = outer(dz, x)                      # (H,) x (D,) -&gt; (H,D)   same as dz xT
+db1   = dz                                # (H,)
+dx    = W1.T @ dz                         # (D,H)@(H,) -&gt; (D,)   skip if x is plain data</code></pre>
+<p class="note">Every gradient has the shape of its variable: dW2 is (K,H) like W2, dW1 is (H,D) like W1.</p>
+<div class="codehead"><b>3. Barebones two_layer_fc (Part II) and weight creation</b><button type="button" data-copy="code2">Copy</button></div>
+<pre id="code2"><code>import torch
+import torch.nn.functional as F
+
+def two_layer_fc(x, params):
+    w1, b1, w2, b2 = params                   # w1:(D,H) b1:(H,) w2:(H,K) b2:(K,)
+    x = x.flatten(start_dim=1)                # (N,C,Hh,Ww) -&gt; (N,D)
+    h = F.relu(F.linear(x, w1.T, b1))         # (N,D) with w1.T:(H,D) -&gt; (N,H)   same as x @ w1 + b1
+    scores = F.linear(h, w2.T, b2)            # (N,H) with w2.T:(K,H) -&gt; (N,K)   same as h @ w2 + b2
+    return scores                             # (N,K)
+
+def random_weight(shape):                     # Kaiming: scale sqrt(2 / fan_in), fan_in = shape[0]
+    w = torch.randn(shape) * (2.0 / shape[0]) ** 0.5   # shape
+    w.requires_grad = True                    # ask autograd to track it
+    return w
+def zero_weight(shape):                       # zeros: only safe for biases
+    return torch.zeros(shape, requires_grad=True)</code></pre>
+<p class="note">Layout note: the notebook stores w1 as (D,H) (inputs by outputs) and multiplies x @ w1. The course math writes W1 as (H,D) and computes W1 @ x. Same numbers, transposed bookkeeping. A weight created with zero_weight for W1 or W2 triggers the symmetry problem above; the homework uses it only for biases.</p>
+<div class="codehead"><b>4. The training loop by hand (train_part2): zero_grad, forward, loss, backward, step</b><button type="button" data-copy="code3">Copy</button></div>
+<pre id="code3"><code>for x, y in loader:
+    scores = model_fn(x, params)              # (N,K)
+    loss = F.cross_entropy(scores, y)         # scalar   (the homework loss; our page used 1/2 squared error)
+    loss.backward()                           # fills w.grad for every w with requires_grad=True
+    with torch.no_grad():                     # updates must not be recorded in the graph
+        for w in params:
+            w -= learning_rate * w.grad       # w &lt;- w - lr * grad,   same shape as w
+            w.grad.zero_()                    # clear, or the next backward() ADDS to it</code></pre>
+<p class="note">Homework: train_part2. The order &quot;zero, forward, loss, backward, step&quot; holds in both versions; here zeroing happens right after the update, at the end of the body.</p>
+<div class="codehead"><b>5. nn.Module version: Linear.forward, TwoLayerFC, train_part34</b><button type="button" data-copy="code4">Copy</button></div>
+<pre id="code4"><code>import torch.nn as nn
+
+class Linear(nn.Module):
+    def __init__(self, dim_in, dim_out, device):
+        super().__init__()
+        self.weights = nn.Parameter(torch.randn([dim_out, dim_in], device=device) * 0.1)   # (dim_out, dim_in)
+        self.bias    = nn.Parameter(torch.zeros([dim_out], device=device))                 # (dim_out,)
+    def linear_forward(self, X):              # X: (N, dim_in), result must be (N, dim_out)
+        # Shape reasoning (the line itself is the homework TODO):
+        #   X is (N, dim_in) and weights is (dim_out, dim_in), so the inner sizes do not match as stored.
+        #   One of the two must be transposed so that dim_in meets dim_in.
+        #   The bias (dim_out,) then broadcasts across the N rows.
+        Y = None   # TODO
+        return Y
+    def forward(self, X):
+        return self.linear_forward(X)
+
+class TwoLayerFC(nn.Module):
+    def __init__(self, input_size, hidden_size, num_classes):
+        super().__init__()
+        self.fc1 = nn.Linear(input_size, hidden_size)
+        self.fc2 = nn.Linear(hidden_size, num_classes)
+        nn.init.kaiming_normal_(self.fc1.weight); nn.init.zeros_(self.fc1.bias)
+        nn.init.kaiming_normal_(self.fc2.weight); nn.init.zeros_(self.fc2.bias)
+    def forward(self, x):
+        x = x.flatten(start_dim=1)            # (N,...) -&gt; (N,D)
+        return self.fc2(F.relu(self.fc1(x)))  # (N,D) -&gt; (N,H) -&gt; (N,H) -&gt; (N,K)
+
+optimizer = torch.optim.SGD(model.parameters(), lr=1e-2)
+for x, y in loader:
+    scores = model(x)                         # (N,K)
+    loss = F.cross_entropy(scores, y)         # scalar
+    optimizer.zero_grad()                     # clear old gradients
+    loss.backward()                           # compute new gradients
+    optimizer.step()                          # w &lt;- w - lr * grad for every parameter</code></pre>
+<p class="note">Homework: Linear.linear_forward (the weights are stored as (dim_out, dim_in), so the product needs a transpose; writing that line is the TODO), TwoLayerFC, train_part34. optimizer.step() is exactly the manual no_grad update from block 4.</p>
+<div class="codehead"><b>6. A residual block as a module</b><button type="button" data-copy="code5">Copy</button></div>
+<pre id="code5"><code>class ResidualBlock(nn.Module):
+    def __init__(self, dim):
+        super().__init__()
+        self.fc = nn.Linear(dim, dim)         # G needs the same output size as the input, so the + works
+    def forward(self, x):                     # x: (N, dim)
+        return x + F.relu(self.fc(x))         # x + G(x): (N,dim) + (N,dim) -&gt; (N,dim)
+
+deep = nn.Sequential(*[ResidualBlock(64) for _ in range(20)])   # 20 blocks, each with a direct skip path</code></pre>
+<p class="note">There is no homework function for this; it is the block y = x + G(x) from the deep-networks section. Shapes of x and G(x) must be equal.</p>
+<div class="codehead"><b>7. Check your hand backprop with autograd (teaching numbers)</b><button type="button" data-copy="code6">Copy</button></div>
+<pre id="code6"><code>x  = torch.tensor([3., 1.])                                     # (2,)
+W1 = torch.tensor([[1., -2.], [-1., 1.]], requires_grad=True)   # (2,2)
+b1 = torch.tensor([0., 1.], requires_grad=True)                 # (2,)
+W2 = torch.tensor([[2., -1.]], requires_grad=True)              # (1,2)
+b2 = torch.tensor([2.], requires_grad=True)                     # (1,)
+y  = torch.tensor([1.])                                         # (1,)
+z = W1 @ x + b1                                                 # (2,)
+h = torch.relu(z)                                               # (2,)
+yhat = W2 @ h + b2                                              # (1,)
+L = 0.5 * ((yhat - y) ** 2).sum()                               # scalar
+L.backward()
+print(W2.grad, b2.grad)     # [[3., 0.]]  [3.]
+print(W1.grad, b1.grad)     # [[18., 6.], [0., 0.]]  [6., 0.]</code></pre>
+<p class="note">The printed values are the step-through numbers (hand computed on this page). PyTorch also uses 0 for ReLU at exactly 0.</p>
+<div class="codehead"><b>8. The in-class playground, Practice/mnist_mlp.py: build_model()</b><button type="button" data-copy="code7">Copy</button></div>
+<pre id="code7"><code>def build_model():
+    return nn.Sequential(
+        nn.Linear(784, 512),     # (N,784) -&gt; (N,512)
+        nn.ReLU(),               # try deleting this line
+        nn.Linear(512, 10),      # (N,512) -&gt; (N,10)   last layer: no activation, CrossEntropyLoss adds softmax
+    )</code></pre>
+<h3>The in-class playground: Practice/mnist_mlp.py</h3>
+<p>Open <code>Practice/mnist_mlp.py</code>. Two places to edit: <b>Section 1</b> (settings: <code>RUN_NAME</code>, <code>EPOCHS</code>, <code>BATCH_SIZE</code>, <code>LEARNING_RATE</code>, <code>SEED</code>) and <b>Section 2</b> (<code>build_model()</code>, an <code>nn.Sequential</code>). Rules of the build: the first Linear takes 784 inputs, the last gives 10 outputs, the sizes in between must chain (each layer's output size is the next layer's input size), and the last layer has no activation because <code>CrossEntropyLoss</code> applies the softmax itself. Each run is appended to <code>results.csv</code> with its parameter count, epochs, learning rate, train and test accuracy and time, and the same seed gives a fair comparison between runs.</p>
+<div class="cards">
+<div class="diff"><h4>Experiment 1: ReLU or not</h4><p>Build 784 → 512 → ReLU → 10, run it, then delete the <code>nn.ReLU()</code> line and run again with the same seed. Predict first: with no bend the two Linear layers collapse into one, so the no-ReLU run should land near a single <code>Linear(784, 10)</code>. Then compare the two rows in <code>results.csv</code>.</p></div>
+<div class="diff"><h4>Experiment 2: which bend</h4><p>Swap <code>nn.ReLU()</code> for <code>nn.Sigmoid()</code>, <code>nn.Tanh()</code>, <code>nn.LeakyReLU(0.1)</code> or <code>nn.GELU()</code> and keep everything else fixed. Predict which trains fastest in the first epoch, using the slope plots above.</p></div>
+<div class="diff"><h4>Experiment 3: depth and width</h4><p>Add a second hidden layer, or double the hidden width, and watch the parameter count column. With a bend, more capacity can help; without one, it cannot (section Why a bend).</p></div>
+</div>
+<p class="note">The default model is 784 → 512 → ReLU → Dropout(0.5) → 512 → ReLU → Dropout(0.5) → 10, which has 669,706 parameters. Dropout goes after the activation. This page did not run the experiments, so no accuracy numbers are quoted: run them and write down yours.</p>
+</div></section>
+
+<section class="band" id="drill"><div class="in">
+<h2>Drills: fresh problems every time</h2>
+<p class="why">Each drill makes a new problem when you press New problem. Type your answers (integers, decimals or fractions like 3/4 all work), press Check, and the full worked solution appears step by step. A wrong answer is marked, not hidden.</p>
+
+<div class="drill"><h3>Drill A: full forward and backward</h3>
+<p>A 2→2→1 network with course conventions: z = W₁x + b₁, h = ReLU(z), ŷ = W₂h + b₂, L = ½(ŷ − y)², ReLU′(0) = 0. Compute every value and every gradient. Some problems have a unit that is off.</p>
+<div id="dA"></div></div>
+
+<div class="drill"><h3>Drill B: which way does the parameter move?</h3>
+<p>Given the same kind of network and one parameter, decide whether one step of gradient descent moves it up, down, or leaves it alone, then give the new value.</p>
+<div id="dB"></div></div>
+
+<div class="drill"><h3>Drill C: gradient through k plain and residual layers</h3>
+<p>Each layer has a local slope a. A plain layer multiplies the gradient by a; a residual layer (output = input plus the layer's correction) multiplies it by 1 + a. Give the gradient that reaches the first layer in both stacks.</p>
+<div id="dC"></div></div>
+</div></section>
+
+<section class="band" id="exam"><div class="in">
+<h2>Try these from the exam</h2>
+<p class="why">Work them on paper first, then compare with your own derivation. Only the labels are listed here, so the questions stay unspoiled.</p>
+<ul>
+<li><b>P9</b>: in <code>Practice/Final_Exam_Practice_Questions/questions.md</code> and in <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code>.</li>
+<li><b>P10</b>: in <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code>.</li>
+<li><b>PC2(a)</b> and <b>PC2(b)</b>: in <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code>.</li>
+</ul>
+</div></section>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning without labels</title>
+<meta name="claude:search" content="An interactive lesson on self-supervised learning for a deep-learning course. You watch a matching-only loss collapse every embedding to one point, try three fixes (negatives, a variance term, stop-gradient), step through InfoNCE with a temperature slider, and practise with random drills. Teal and coral on a plain background, with drawn bus-stop photos, sliders and short code blocks.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+.hero .read div{color:#cfe5e3}.hero .read b{color:#fff}.hero .read b.t{color:#9fe3da}.hero .read b.c{color:#ffb49f}.hero .note{color:#cfe5e3}
+.hero svg{color:#fff}
+.pv{width:100%;max-width:210px;display:block;border-radius:8px;border:1px solid var(--rule);background:#fff}
+.trip{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:start;margin:.8em 0}
+.trip .ar{align-self:center;font-size:26px;color:var(--mute)}
+.cell b{display:block;font-size:14px;margin-bottom:6px}
+.cell p.note{margin:.4em 0 0}
+@media(max-width:700px){.trip{grid-template-columns:minmax(0,1fr)}.trip .ar{transform:rotate(90deg);justify-self:start;margin-left:20px}}
+.toks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.tok{display:inline-block;padding:4px 10px;border-radius:8px;border:1.5px solid var(--rule);font:14px var(--mono);background:var(--card);color:var(--ink)}
+button.tok{min-height:44px;border-radius:8px;font:14px var(--mono)}
+.tok.m{background:var(--coralbg);border-color:var(--coral);color:var(--coral)}
+.tok.t{background:var(--tealbg);border-color:var(--teal);color:var(--teal)}
+.tok.c{color:var(--mute)}
+.lbl{font:700 34px var(--mono);color:var(--teal);padding:20px 0}
+.pgrid{display:grid;grid-template-columns:repeat(3,38px);gap:4px}
+.pgrid span{display:grid;place-items:center;height:38px;border-radius:6px;background:var(--tealbg);color:var(--teal);font:600 15px var(--mono)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:6px}.duo3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.small{font-size:14px;margin:.3em 0;color:var(--ink)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.views{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:.8em 0}
+.mini{display:inline-block;height:10px;margin-left:8px;border-radius:0 3px 3px 0;background:var(--teal);vertical-align:middle}.mini.c{background:var(--coral)}
+.sim{background:var(--card);border-radius:12px;padding:12px}
+.sim svg.ch{border-radius:8px}
+#mGrid{display:grid;gap:2px;max-width:420px;margin:.6em 0}
+#mGrid span{height:26px;font-size:13px}
+.flow li{margin:.4em 0}
+.q{font-size:17px;font-weight:600}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.drill{background:var(--card);border-radius:12px;padding:14px 18px;margin:1em 0}
+.drill input[type=number]{width:8em}
+button.rv{min-height:44px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<filter id="fGray"><feColorMatrix type="saturate" values="0"/></filter>
+<g id="sceneA">
+ <rect width="100" height="62" fill="#a9d3ee"/><circle cx="84" cy="14" r="8" fill="#ffd76a"/><ellipse cx="30" cy="14" rx="12" ry="5" fill="#fff" opacity=".85"/>
+ <rect y="62" width="100" height="38" fill="#7f8c85"/><rect y="82" width="100" height="3" fill="#e9e9e9"/>
+ <rect x="10" y="34" width="58" height="30" rx="4" fill="#e8a31f"/>
+ <rect x="14" y="39" width="10" height="9" fill="#d6ecf7"/><rect x="27" y="39" width="10" height="9" fill="#d6ecf7"/><rect x="40" y="39" width="10" height="9" fill="#d6ecf7"/><rect x="53" y="39" width="10" height="9" fill="#d6ecf7"/>
+ <rect x="10" y="52" width="58" height="4" fill="#c0392b"/>
+ <circle cx="24" cy="65" r="6.5" fill="#2b2f33"/><circle cx="24" cy="65" r="2.5" fill="#aaa"/><circle cx="54" cy="65" r="6.5" fill="#2b2f33"/><circle cx="54" cy="65" r="2.5" fill="#aaa"/>
+ <circle cx="66" cy="57" r="2" fill="#fff6b0"/>
+ <rect x="80" y="30" width="3" height="36" fill="#4a4f55"/><rect x="73" y="22" width="18" height="12" rx="2" fill="#2d6cdf"/><rect x="76" y="26" width="12" height="4" fill="#fff"/>
+</g>
+<g id="sceneB">
+ <rect width="100" height="62" fill="#c9d7ee"/><rect y="62" width="100" height="38" fill="#8a9a8f"/>
+ <rect x="86" y="44" width="4" height="22" fill="#6b4a2b"/><circle cx="88" cy="34" r="13" fill="#3b8f4f"/>
+ <rect x="14" y="34" width="66" height="6" fill="#3d4a52"/><rect x="16" y="40" width="3" height="26" fill="#3d4a52"/><rect x="75" y="40" width="3" height="26" fill="#3d4a52"/>
+ <rect x="20" y="41" width="52" height="24" fill="#cfe6ef" opacity=".7"/>
+ <rect x="26" y="56" width="38" height="4" fill="#8b5a2b"/><rect x="29" y="60" width="3" height="6" fill="#8b5a2b"/><rect x="58" y="60" width="3" height="6" fill="#8b5a2b"/>
+ <circle cx="45" cy="47" r="4" fill="#d9a066"/><rect x="41" y="51" width="8" height="6" rx="2" fill="#7a3b8c"/>
+ <rect x="4" y="22" width="3" height="44" fill="#4a4f55"/><circle cx="5.5" cy="21" r="4" fill="#ffe08a"/>
+</g></defs></svg>
+
+<header class="band hero" id="top"><div class="in">
+<h1>Learning without labels</h1>
+<p class="why"><b>The use case.</b> A city has millions of bus-stop camera photos and transit-app messages and nobody has tagged any of them. Self-supervised learning builds its own answer key from the data. One obvious way to do that fails in a very specific way. Press Train and watch it.</p>
+<div class="hgrid">
+<div><svg class="ch" id="hSvg" data-h="340" role="img" aria-label="Embedding points for eight images sliding together to one point when trained with a matching-only loss"></svg>
+<p class="note">Filled dot: view 1 of an image. Ring: view 2 of the same image. Line: the pair. Faint dot: where view 1 started. Teaching numbers, not course data.</p></div>
+<div>
+<p style="color:#fff;font-size:18px;max-width:44ch;margin-top:0">Loss: <b style="font-family:var(--mono)">‖f(x₁) − f(x₂)‖²</b>, the distance between the embeddings of two views of one image. Lower is "better".</p>
+<div class="row"><button id="hTrain">Train</button><button id="hStep">Step ×10</button><button id="hReset">Reset</button></div>
+<div class="read"><div>matching loss<b class="c" id="hLoss">–</b></div><div>spread of all points<b id="hSpread">–</b></div><div>training steps<b id="hStepN">0</b></div></div>
+<div class="read"><div>can it tell images apart?<b id="hVerd" style="font-size:17px;font-family:Inter,sans-serif">–</b></div></div>
+<p class="note" style="font-size:15px">The loss falls to 0 while every image gets the same vector. A perfect score and a useless encoder. The sections below explain why and show three ways to stop it.</p>
+</div></div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections"><a href="#why">Problem</a><a href="#pretext">Pretext tasks</a><a href="#embed">Embeddings</a><a href="#views">Two views</a><a href="#collapse">Collapse</a><a href="#nce">InfoNCE</a><a href="#fixes">Three fixes</a><a href="#simclr">SimCLR</a><a href="#code">Code it</a><a href="#drill">Drills</a><a href="#exam">Exam</a></nav>
+
+<section class="band" id="why"><div class="in">
+<h2>Labels cost people; photos cost nothing</h2>
+<p class="why"><b>Why it matters:</b> a network that detects "bus at the stop" needs thousands of photos tagged by people. The city already holds millions of untagged ones, plus transit-app messages. Self-supervised learning turns that pile into training signal.</p>
+<h3>Four learning types, with a one-line test each</h3>
+<table class="stack"><thead><tr><th>Type</th><th>Where the answer key comes from</th><th>One-line test</th><th>Bus example</th></tr></thead><tbody>
+<tr><td data-l="Type"><b>Supervised</b></td><td data-l="Answer key">A person wrote a label for every example.</td><td data-l="Test">Does every example arrive with a human-written answer?</td><td data-l="Example">Photos tagged "bus here" or "no bus".</td></tr>
+<tr><td data-l="Type"><b>Unsupervised</b></td><td data-l="Answer key">There is none. Only inputs.</td><td data-l="Test">Is there nothing to predict, only structure to find?</td><td data-l="Example">Group photos into 5 clusters.</td></tr>
+<tr><td data-l="Type"><b>Self-supervised</b></td><td data-l="Answer key">Made from the data itself, by hiding a part or applying an edit we know.</td><td data-l="Test">Is the target made from the input itself (a hidden piece, or an edit we applied)?</td><td data-l="Example">Hide a patch of the photo, predict it.</td></tr>
+<tr><td data-l="Type"><b>Semi-supervised</b></td><td data-l="Answer key">Labels exist for only a part of the data.</td><td data-l="Test">Are some examples labelled and most not?</td><td data-l="Example">200 tagged photos plus 2 million untagged.</td></tr>
+</tbody></table>
+<p class="note">The course slide lists "learn to predict the future" as a self-supervised example, and "only a part of the data has labels" as the semi-supervised definition.</p>
+<div class="two"><div>
+<h3>The recipe, in order</h3>
+<ol class="flow"><li><b>Take</b> an unlabeled example, such as a photo.</li><li><b>Hide or change</b> a part of it in a way you control.</li><li><b>Ask</b> the network to recover what you hid, or what you did.</li><li><b>Check</b> against the original. You still have it, so the answer key was free.</li></ol>
+<p>The task you invent is called a <b>pretext task</b>. Nobody cares about the task itself. The point is what the network has to learn to do it.</p>
+</div><div class="diff"><h4>Looks alike: self-supervised vs unsupervised</h4>
+<p>Both use data with no human labels. <b>Test:</b> does training use a made-up right answer? Self-supervised creates a target from hidden data and trains on it, with a loss against that target. Unsupervised (k-means, PCA) predicts nothing and only finds structure.</p></div></div>
+</div></section>
+
+<section class="band" id="pretext"><div class="in">
+<h2>Pretext tasks: make a puzzle whose answer you already know</h2>
+<p class="why"><b>Why it matters:</b> each puzzle below can only be solved well by a network that recognises objects, layout or word meaning. The puzzle is the excuse; the features are the product.</p>
+<h3>For images</h3>
+<div class="tabs" id="ptTabsImg" role="group" aria-label="Image pretext tasks"></div>
+<div id="ptImg"></div>
+<p class="note">Masked patches with 75% hidden is the masked-autoencoder setting. That figure is Beyond lectures. Teaching pictures, not course data.</p>
+<h3>For text</h3>
+<div class="tabs" id="ptTabsTxt" role="group" aria-label="Text pretext tasks"></div>
+<div id="ptTxt"></div>
+<p class="note">From L07: BERT uses masked language modelling (15% of tokens) and next-sentence prediction. GPT uses next-token prediction. Word2Vec uses skip-gram (predict the context words from a word) and CBOW (predict the masked word from its context).</p>
+<div class="two"><div>
+<h3>Why it works, and what you keep</h3>
+<p>To fill in a missing bus wheel, the network has to learn what a bus is. To fill in a missing word it has to learn grammar and what buses do. Those features are the same ones a labelled task needs. After pretraining on unlabeled data you <b>keep the encoder</b> and throw the puzzle away.</p>
+<ul><li><b>Fine-tune:</b> add a small output layer and keep training every weight on a few labelled examples.</li><li><b>Linear probe:</b> freeze the encoder and train only one linear layer on its features. If it scores well, the features were good.</li></ul>
+</div><div class="diff"><h4>Looks alike: pretext task vs downstream task</h4>
+<p>The <b>pretext</b> task is the invented puzzle (colourize, mask a word) used to pretrain. The <b>downstream</b> task is the real job you want (is a bus at the stop?). <b>Test:</b> does it have a free answer key, and is it what you are actually paid to solve? Pretext: free key, not the goal. Downstream: the goal, and usually needs real labels.</p></div></div>
+</div></section>
+
+<section class="band" id="embed"><div class="in">
+<h2>An encoder turns a photo into a vector; cosine says how alike two are</h2>
+<p class="why"><b>Why it matters:</b> every method below pulls and pushes vectors. You need to read "these two are similar" as a number first.</p>
+<div class="two"><div>
+<h3>On-ramp: vectors, dot product, length</h3>
+<p>A <b>vector</b> is a list of numbers, drawn as an arrow from the origin. An <b>encoder</b> f is a neural network that maps a photo to a vector of, say, 128 numbers, its <b>embedding</b>. The plane here has 2 numbers so you can draw it.</p>
+<code class="eq">a · b = a₁b₁ + a₂b₂ + …     (one number)
+|a|   = √(a₁² + a₂² + …)      (length of a)
+cos(a, b) = (a · b) / (|a| |b|)   (between −1 and 1)</code>
+<p>Cosine measures the <b>angle</b> between two arrows and ignores their lengths. Same direction: 1. At right angles: 0. Opposite: −1.</p>
+<p><b>Worked example:</b> a = (3, 1) and b = (2, 3).</p>
+<ol><li>a · b = 3×2 + 1×3 = 6 + 3 = 9</li><li>|a| = √(9 + 1) = √10 = 3.162</li><li>|b| = √(4 + 9) = √13 = 3.606</li><li>cos = 9 / (3.162 × 3.606) = 9 / 11.402 = <b>0.789</b></li></ol>
+<p>Quick checks: (1, 0) and (0, 2) give 0; (1, 2) and (−2, −4) give −1, because the second is the first scaled by −2.</p>
+<p><b>Normalizing</b> a vector means dividing it by its length, giving length 1. After that, the dot product <i>is</i> the cosine. SimCLR normalizes every embedding for this reason.</p>
+</div>
+<div class="w"><h3 style="margin-top:0">Drag the two arrow tips, or use the sliders</h3>
+<svg class="ch" id="eSvg" data-h="340" role="img" aria-label="Two draggable arrows from the origin with their cosine similarity"></svg>
+<div class="read" id="eRead"></div>
+<p class="note" id="eFormula"></p>
+<label class="sl">Angle of a<input type="range" id="eAA" min="0" max="360" step="1" value="18"><output id="eAAO"></output></label>
+<label class="sl">Length of a<input type="range" id="eAL" min="0.5" max="5" step="0.1" value="3.2"><output id="eALO"></output></label>
+<label class="sl">Angle of b<input type="range" id="eBA" min="0" max="360" step="1" value="56"><output id="eBAO"></output></label>
+<label class="sl">Length of b<input type="range" id="eBL" min="0.5" max="5" step="0.1" value="3.6"><output id="eBLO"></output></label>
+<p class="note">Stretch an arrow and watch the cosine: it does not move. Only the angle counts.</p>
+</div></div>
+</div></section>
+
+<section class="band" id="views"><div class="in">
+<h2>Two augmented views make a positive pair</h2>
+<p class="why"><b>Why it matters:</b> the contrastive recipe needs a free answer to "are these two the same thing?". Cut two different random views from one photo and the answer is yes. Take a view of another photo and the answer is no.</p>
+<p><b>Augmentations</b> are random edits that keep the content: <b>crop</b> (keep a random part, scaled back up), <b>colour jitter</b> (shift hue, change brightness), <b>flip</b> (mirror left to right), <b>blur</b>. Edit view A₁ or A₂ below.</p>
+<div class="row"><button id="vwE0">Edit view A₁</button><button id="vwE1">Edit view A₂</button><button id="vwRand">Random augmentations</button><button id="vFlip" aria-pressed="false">Flip</button></div>
+<div class="two"><div>
+<label class="sl">Crop size<input type="range" id="vCrop" min="40" max="100" step="5" value="70"><output id="vCropO"></output></label>
+<label class="sl">Hue shift<input type="range" id="vHue" min="-50" max="50" step="5" value="0"><output id="vHueO"></output></label>
+<label class="sl">Brightness<input type="range" id="vBri" min="0.7" max="1.3" step="0.05" value="1"><output id="vBriO"></output></label>
+<label class="sl">Blur<input type="range" id="vBlur" min="0" max="3" step="0.5" value="0"><output id="vBlurO"></output></label>
+</div><div>
+<table><tbody><tr><td><b>Positive pair</b></td><td>A₁ and A₂: two views of the <i>same</i> photo. Pull their embeddings together.</td></tr><tr><td><b>Negative pair</b></td><td>A₁ and the view of B: views of <i>different</i> photos. Push apart.</td></tr></tbody></table>
+<div class="diff"><h4>Looks alike: positive pair vs negative pair</h4><p><b>Test:</b> did the two views come from the same source photo? Same: positive. Different: negative. Two photos of two <i>buses</i> are still a negative pair, because the test is "same photo", not "same class".</p></div>
+</div></div>
+<div class="views" id="vwBox"></div>
+</div></section>
+
+<section class="band" id="collapse"><div class="in">
+<h2>Collapse: the loss says "match", and a constant encoder matches perfectly</h2>
+<p class="why"><b>Why it matters:</b> the first instinct is "two views of one image should have the same embedding, so make the distance between them small". The demo at the top of the page shows what that does.</p>
+<div class="two"><div>
+<h3>Order of events in the demo</h3>
+<ol class="flow"><li>Eight images, two views each, go through an encoder with adjustable weights.</li><li>The loss is the average of ‖f(x₁) − f(x₂)‖² over the images.</li><li>Gradient descent shrinks the encoder's weights, because small weights shrink the difference between two views (the views differ by random edits).</li><li>All eight images end up at the same point. Loss 0.</li></ol>
+<p>The loss never asked the embeddings of <i>different</i> images to differ. So 0 can be reached the lazy way.</p>
+<h3>Plug in a constant encoder</h3>
+<code class="eq">f(x) = c  for every x      (c is any fixed vector)
+‖f(x₁) − f(x₂)‖² = ‖c − c‖² = 0</code>
+<p>A squared distance cannot go below 0, so 0 is the lowest possible value, and the constant encoder reaches it. It is a <b>global minimum</b>. That encoder sends a bus photo and an empty-road photo to the same vector, so no later layer can tell them apart. This failure is called <b>collapse</b> (representation collapse).</p>
+</div>
+<div class="w"><h3 style="margin-top:0">Try any constant</h3>
+<label class="sl">c₁<input type="range" id="cC1" min="-3" max="3" step="0.5" value="2"><output id="cC1O"></output></label>
+<label class="sl">c₂<input type="range" id="cC2" min="-3" max="3" step="0.5" value="-1"><output id="cC2O"></output></label>
+<div class="scroll"><table><thead><tr><th>Image</th><th class="n">f(view 1)</th><th class="n">f(view 2)</th><th class="n">‖difference‖²</th></tr></thead><tbody id="cTab"></tbody></table></div>
+<p class="note">Whatever c you pick the loss is 0. The loss cannot see that the encoder is useless.</p>
+</div></div>
+</div></section>
+
+<section class="band" id="nce"><div class="in">
+<h2>InfoNCE is softmax cross-entropy where the positive is the correct class</h2>
+<p class="why"><b>Why it matters:</b> you already know the loss that picks one right answer out of several. InfoNCE is that loss with the choices being "which other view is my partner?".</p>
+<div class="two"><div>
+<h3>On-ramp: softmax cross-entropy (page 1)</h3>
+<code class="eq">p_k = e^(logit_k) / Σ_j e^(logit_j)      (probabilities, sum to 1)
+loss = −ln p_correct                    (0 when sure and right)</code>
+<h3>Set it up for one anchor</h3>
+<ol class="flow"><li>The <b>anchor</b> is one view of one photo. Its candidates are all other views in the batch.</li><li>The <b>correct class</b> is the positive: the other view of the same photo.</li><li>The <b>logit</b> of each candidate is its cosine similarity to the anchor divided by τ (tau, the <b>temperature</b>).</li><li>Apply softmax cross-entropy with the positive as the correct class.</li></ol>
+<code class="eq">logit_k = cos(anchor, candidate_k) / τ
+loss_anchor = −ln( e^(logit_pos) / Σ_k e^(logit_k) )</code>
+<p>Total loss = average over every view as an anchor. This form, with cosine similarity divided by τ, is what SimCLR calls <b>NT-Xent</b>. The original InfoNCE (from the CPC paper) scored a pair with a learned bilinear function instead of cosine / τ. <span class="tag">Beyond lectures</span></p>
+<h3>Worked example: 1 positive, 3 negatives</h3>
+<p>Cosine similarities: positive 0.8; negatives 0.3, −0.1, 0.5. Take τ = 0.5.</p>
+<ol><li>logits = sim / 0.5 = 1.6, 0.6, −0.2, 1.0</li><li>e^logit = 4.953, 1.822, 0.819, 2.718</li><li>sum = 4.953 + 1.822 + 0.819 + 2.718 = 10.312</li><li>p(positive) = 4.953 / 10.312 = 0.480</li><li>loss = −ln 0.480 = <b>0.733</b></li></ol>
+</div>
+<div class="w"><h3 style="margin-top:0">Change the similarities and τ</h3>
+<label class="sl">sim to positive<input type="range" id="nS0" min="-1" max="1" step="0.1" value="0.8"><output id="nS0O"></output></label>
+<label class="sl">sim to negative 1<input type="range" id="nS1" min="-1" max="1" step="0.1" value="0.3"><output id="nS1O"></output></label>
+<label class="sl">sim to negative 2<input type="range" id="nS2" min="-1" max="1" step="0.1" value="-0.1"><output id="nS2O"></output></label>
+<label class="sl">sim to negative 3<input type="range" id="nS3" min="-1" max="1" step="0.1" value="0.5"><output id="nS3O"></output></label>
+<label class="sl">temperature τ<input type="range" id="nTau" min="0.05" max="2" step="0.05" value="0.5"><output id="nTauO"></output></label>
+<div class="row" id="nBtns"><button data-t="1">τ = 1</button><button data-t="0.5">τ = 0.5</button><button data-t="0.1">τ = 0.1</button></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Candidate</th><th class="n">sim</th><th class="n">sim / τ</th><th class="n">e^logit</th><th class="n">probability</th><th class="n">push share</th></tr></thead><tbody id="nTab"></tbody></table></div>
+<div class="read" id="nRead"></div>
+<p class="note">Push share: each negative's probability as a fraction of all the negatives' probability. The gradient pushing a negative away is proportional to that probability, so a high share means a hard push.</p>
+</div></div>
+<div class="two"><div>
+<h3>What τ does</h3>
+<table><thead><tr><th class="n">τ</th><th class="n">loss</th><th>Push shares on negatives 0.3, −0.1, 0.5</th></tr></thead><tbody>
+<tr><td class="n">1</td><td class="n">1.013</td><td>35%, 23%, 42%: spread out</td></tr>
+<tr><td class="n">0.5</td><td class="n">0.733</td><td>34%, 15%, 51%</td></tr>
+<tr><td class="n">0.1</td><td class="n">0.055</td><td>12%, 0.2%, 88%: almost all on the hardest negative</td></tr></tbody></table>
+<p><b>Small τ focuses on hard negatives</b> (the ones most similar to the anchor). Large τ treats all negatives alike. Too small ignores everything but one negative; too large barely distinguishes the positive.</p>
+<p class="note">Same sims, 3 values of τ, computed step by step as above. Losses at different τ are not directly comparable: τ changes the logits themselves, so compare the push shares, not the loss values, across rows.</p>
+<div class="diff"><h4>Looks alike: contrastive temperature τ vs softmax temperature T</h4><p>The same idea. Softmax with temperature divides the logits by T before the exponentials. Here the logits are cosines, divided by τ. <b>Test:</b> small value, sharp distribution (more weight on the largest); large value, flatter. Only the name and the logits differ.</p></div>
+</div><div>
+<h3>The batch picture: 2N views</h3>
+<p>N photos, 2 views each, gives 2N views. Pick one as the anchor. Its partner is the 1 positive; the other 2N − 2 are negatives; 2N − 1 candidates in all. The row is not allowed to pick itself, so the diagonal is masked.</p>
+<label class="sl">Images N<input type="range" id="mN" min="2" max="6" step="1" value="3"><output id="mNO"></output></label>
+<label class="sl">Anchor view<input type="range" id="mA" min="1" max="6" step="1" value="1"><output id="mAO"></output></label>
+<div id="mGrid" class="grid-k" role="img" aria-label="Matrix of anchors against candidates: one positive per row, the diagonal masked, the rest negatives"></div>
+<p class="note">Plus sign: the positive (coral). Minus: a negative (teal). Dot: the view itself, skipped. Rows are anchors, columns are candidates; views 1 to N come first, then their partners.</p>
+<div class="read" id="mRead"></div>
+<p><b>A constant encoder ties every candidate.</b> If every view has the same embedding, every cosine is the same number, so all 2N − 1 candidates get the same logit, whatever τ is. Softmax then gives each one probability 1/(2N − 1), the positive included, and the loss is −ln(1/(2N − 1)) = <b>ln(2N − 1)</b>. An encoder that gives the positive more than 1/(2N − 1) scores lower.</p>
+</div></div>
+</div></section>
+
+<section class="band" id="fixes"><div class="in">
+<h2>Three fixes, and the test that tells them apart</h2>
+<p class="why"><b>Why it matters:</b> each real method adds one thing that makes the constant encoder score <i>worse</i> than a useful one, or blocks it another way. You need to know which method uses which.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Fix</th><th>What it adds</th><th>Used by</th><th class="n">Constant encoder scores</th><th>Is the constant a global minimum? Decide, then show.</th></tr></thead><tbody>
+<tr><td data-l="Fix"><b>(a) Negatives</b></td><td data-l="Adds">Different images must have different embeddings (InfoNCE)</td><td data-l="Used by">SimCLR</td><td class="n" data-l="Constant scores">ln(2N−1)</td><td data-l="Minimum?"><button class="rv" aria-expanded="false">Show</button> <span class="good" hidden>No. A useful encoder scores below ln(2N−1).</span></td></tr>
+<tr><td data-l="Fix"><b>(b) Variance term</b></td><td data-l="Adds">Each dimension's spread (std over the batch) must stay above a threshold γ</td><td data-l="Used by">VICReg <span class="tag">Beyond lectures</span></td><td class="n" data-l="Constant scores">γ</td><td data-l="Minimum?"><button class="rv" aria-expanded="false">Show</button> <span class="good" hidden>No. A useful encoder with spread at least γ scores 0, below γ.</span></td></tr>
+<tr><td data-l="Fix"><b>(c) Predictor + stop-gradient</b></td><td data-l="Adds">Two branches that are not symmetric</td><td data-l="Used by">BYOL, SimSiam <span class="tag">Beyond lectures</span></td><td class="n" data-l="Constant scores">−1</td><td data-l="Minimum?"><button class="rv" aria-expanded="false">Show</button> <span class="bad" hidden>Yes in the formula (−1 is the lowest a cosine can be). In practice training usually does not collapse; why is still debated.</span></td></tr>
+<tr><td data-l="Fix"><b>No fix</b>: matching only</td><td data-l="Adds">nothing</td><td data-l="Used by">nobody</td><td class="n" data-l="Constant scores">0</td><td data-l="Minimum?"><button class="rv" aria-expanded="false">Show</button> <span class="bad" hidden>Yes. A squared distance cannot go below 0.</span></td></tr>
+</tbody></table></div>
+<div class="diff"><h4>The reasoning test</h4><p><b>Plug in a constant encoder. Does the loss reach its lowest possible value?</b> If yes, collapse is allowed. If the constant scores worse than some other encoder can, collapse is punished.</p>
+<p><b>Example, matching + variance hinge with γ = 1.5.</b> Constant encoder: matching term 0, every dimension has spread 0, hinge = max(0, 1.5 − 0) = 1.5, total 1.5. An encoder that keeps spread 1.5 and still matches the views gets 0 + 0 = 0. 1.5 is not the lowest, so the constant is not a global minimum.</p></div>
+
+<div class="cols3">
+<div class="sim"><h3 style="margin-top:0">(a) Negatives: SimCLR's way</h3>
+<p>InfoNCE also asks "which other image is NOT my partner?". Points are normalized onto the circle. Positive pairs gather; different images spread around it. The simulator here uses a 2-D linear encoder (teaching numbers).</p>
+<svg class="ch" id="aSvg" data-h="300" role="img" aria-label="Normalized embeddings on a circle spreading apart under InfoNCE"></svg>
+<label class="sl">τ<input type="range" id="aTau" min="0.1" max="1" step="0.05" value="0.5"><output id="aTauO">0.50</output></label>
+<div class="row"><button id="aTrain">Train</button><button id="aStep">Step ×10</button><button id="aReset">Reset</button></div>
+<div class="read"><div>InfoNCE loss<b class="c" id="aLoss">–</b></div><div>constant encoder<b>2.708</b></div><div>steps<b id="aStepN">0</b></div></div>
+<p class="note">Constant encoder: ln 15 = 2.708 for 8 images (16 views, 15 candidates). The simulator already starts below it and training lowers it further. A constant encoder can never get below 2.708.</p></div>
+<div class="sim"><h3 style="margin-top:0">(b) Variance term</h3>
+<p>Matching plus a hinge: each dimension's spread (std over the batch) must stay at least γ, else pay γ − std. Same start as the top demo. The smallest std stops shrinking near γ.</p>
+<svg class="ch" id="bSvg" data-h="300" role="img" aria-label="Embeddings shrink but stop at the spread threshold gamma"></svg>
+<label class="sl">γ<input type="range" id="bGam" min="0.5" max="2" step="0.1" value="1"><output id="bGamO">1.0</output></label>
+<div class="row"><button id="bTrain">Train</button><button id="bStep">Step ×10</button><button id="bReset">Reset</button></div>
+<div class="read"><div>total loss<b class="c" id="bLoss">–</b></div><div>matching<b id="bMatch">–</b></div><div>hinge<b id="bHinge">–</b></div><div>smallest std<b class="t" id="bSpread">–</b></div></div>
+<p class="note">total = matching + 2 × hinge. Smallest std: the lowest spread over the 2 dimensions. Change γ while it trains.</p></div>
+<div class="sim"><h3 style="margin-top:0">(c) Predictor + stop-gradient</h3>
+<p>Run view 1 through the encoder and an extra predictor g; run view 2 through the encoder only, then <b>stop-gradient</b>: use z₂ as a fixed target and do not let gradient flow back through it. Toggle each part.</p>
+<div class="scroll"><svg class="ch" id="sSvg" viewBox="0 0 640 225" style="min-width:560px" role="img" aria-label="Two branches with predictor on the top and stop-gradient on the bottom"></svg></div>
+<div class="row"><button id="sSG" aria-pressed="true">Stop-gradient</button><button id="sPred" aria-pressed="true">Predictor</button></div>
+<p class="note" id="sNote"></p>
+<p class="note">Its loss −cos(p₁, z₂) is lowest (−1) for a constant too. Unlike (a) and (b), nothing in the formula blocks collapse. In practice the asymmetry in how gradients flow usually prevents it; why is still debated, and some dimensions can still go unused. <span class="tag">SimSiam and BYOL details: Beyond lectures</span></p></div>
+</div>
+<div class="diff"><h4>Looks alike: stop-gradient vs zero gradient</h4><p>Stop-gradient is a <b>design choice</b>: a branch's value is used in the loss but treated as a constant when computing gradients (in PyTorch, <code>.detach()</code>), so the other branch gets the full gradient. A zero gradient is an <b>outcome</b>: the gradient was computed and happened to be 0 (a dead ReLU, a flat region). <b>Test:</b> did someone cut the graph on purpose? Then stop-gradient.</p></div>
+</div></section>
+
+<section class="band" id="simclr"><div class="in">
+<h2>The SimCLR pipeline, in order</h2>
+<p class="why"><b>Why it matters:</b> all the pieces above fit in seven steps, and only one of them survives training.</p>
+<div class="scroll"><svg class="ch" viewBox="0 0 760 250" style="min-width:700px" role="img" aria-label="SimCLR pipeline: image, two augmentations, shared encoder, projection head, normalize, similarity matrix, InfoNCE loss">
+<defs><marker id="pa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--mute)"/></marker></defs>
+<g style="fill:none;stroke:var(--mute);stroke-width:2" marker-end="url(#pa)">
+<path d="M78 120 L108 66" marker-end="url(#pa)"/><path d="M78 130 L108 184" marker-end="url(#pa)"/>
+<path d="M194 63 L224 63" marker-end="url(#pa)"/><path d="M194 187 L224 187" marker-end="url(#pa)"/>
+<path d="M310 63 L340 63" marker-end="url(#pa)"/><path d="M310 187 L340 187" marker-end="url(#pa)"/>
+<path d="M426 63 L456 63" marker-end="url(#pa)"/><path d="M426 187 L456 187" marker-end="url(#pa)"/>
+<path d="M534 66 L564 114" marker-end="url(#pa)"/><path d="M534 184 L564 136" marker-end="url(#pa)"/>
+<path d="M650 125 L674 125" marker-end="url(#pa)"/></g>
+<g style="fill:var(--card);stroke:var(--ink);stroke-width:1.5">
+<rect x="8" y="102" width="70" height="46" rx="8"/><rect x="110" y="40" width="84" height="46" rx="8"/><rect x="110" y="164" width="84" height="46" rx="8"/>
+<rect x="226" y="40" width="84" height="46" rx="8"/><rect x="226" y="164" width="84" height="46" rx="8"/>
+<rect x="342" y="40" width="84" height="46" rx="8" style="stroke-dasharray:5 4"/><rect x="342" y="164" width="84" height="46" rx="8" style="stroke-dasharray:5 4"/>
+<rect x="458" y="40" width="76" height="46" rx="8"/><rect x="458" y="164" width="76" height="46" rx="8"/>
+<rect x="566" y="102" width="84" height="46" rx="8"/><rect x="676" y="102" width="78" height="46" rx="8"/></g>
+<g class="lab" text-anchor="middle" style="font-size:13px">
+<text x="43" y="123" class="lab">image x</text><text x="152" y="60" class="lab">t(x) = x₁</text><text x="152" y="184" class="lab">t′(x) = x₂</text>
+<text x="268" y="60" class="lab">encoder f</text><text x="268" y="184" class="lab">encoder f</text>
+<text x="384" y="60" class="lab">head g</text><text x="384" y="184" class="lab">head g</text>
+<text x="496" y="60" class="lab">÷ length</text><text x="496" y="184" class="lab">÷ length</text>
+<text x="608" y="121" class="lab">ẑẑᵀ / τ</text><text x="715" y="121" class="lab">InfoNCE</text></g>
+<g text-anchor="middle" style="font-size:11.5px"><text x="43" y="139">one photo</text><text x="152" y="76">crop, colour…</text><text x="152" y="200">other random edit</text>
+<text x="268" y="76">h₁ (e.g. 2048)</text><text x="268" y="200">h₂ (e.g. 2048)</text><text x="384" y="76">z₁ (e.g. 128)</text><text x="384" y="200">z₂ (e.g. 128)</text>
+<text x="496" y="76">unit vector ẑ₁</text><text x="496" y="200">unit vector ẑ₂</text><text x="608" y="137">2N × 2N</text><text x="715" y="137">positives vs rest</text></g>
+<g style="fill:var(--ink)"><circle cx="43" cy="16" r="10"/><circle cx="152" cy="16" r="10"/><circle cx="268" cy="16" r="10"/><circle cx="384" cy="16" r="10"/><circle cx="496" cy="16" r="10"/><circle cx="608" cy="16" r="10"/><circle cx="715" cy="16" r="10"/></g>
+<g text-anchor="middle" style="fill:var(--bg);font-weight:700;font-size:13px"><text x="43" y="21" style="fill:var(--bg)">1</text><text x="152" y="21" style="fill:var(--bg)">2</text><text x="268" y="21" style="fill:var(--bg)">3</text><text x="384" y="21" style="fill:var(--bg)">4</text><text x="496" y="21" style="fill:var(--bg)">5</text><text x="608" y="21" style="fill:var(--bg)">6</text><text x="715" y="21" style="fill:var(--bg)">7</text></g>
+<text x="268" y="238" text-anchor="middle">same f and same g for both views (shared weights)</text><text x="600" y="238" text-anchor="middle">Dashed: thrown away after training.</text>
+</svg></div>
+<div class="two"><div>
+<ol class="flow"><li><b>Image</b> x from the unlabeled pile.</li><li><b>Two augmentations</b> make views x₁, x₂.</li><li><b>Encoder f</b> (a CNN) gives h, the representation.</li><li><b>Projection head g</b> (a small MLP) gives z, where the loss lives.</li><li><b>Normalize</b> z to length 1.</li><li><b>Similarities</b> of every pair, divided by τ.</li><li><b>InfoNCE</b>: each view must pick out its partner.</li></ol>
+<p>Dashed boxes are thrown away after training. The sizes under the boxes (2048, 128) are typical values from the SimCLR paper (Beyond lectures).</p></div>
+<div class="warn"><p><b>After training, throw the projection head g away and keep the encoder f.</b> Downstream tasks use h, not z. The loss shaped z to be invariant to the augmentations, which can throw away information (colour, orientation) that later tasks want. h sits one layer earlier and keeps more of it.</p></div></div>
+<div class="diff"><h4>Who uses which fix</h4><p><b>SimCLR:</b> negatives (InfoNCE). <b>VICReg:</b> a variance term on each dimension. <b>BYOL, SimSiam:</b> a predictor head plus stop-gradient on one branch. <span class="tag">Method names: Beyond lectures</span></p></div>
+</div></section>
+
+<section class="band" id="code"><div class="in">
+<h2>Code it: InfoNCE in about ten lines</h2>
+<p class="why"><b>Why it matters:</b> once you see InfoNCE is cross-entropy over a similarity matrix, it is a few tensor lines, with no loop over anchors.</p>
+<p class="note">No assignment asks for this function. It reuses patterns you wrote: A1 <code>softmax_stable</code> (softmax along each row), A3 <code>masked_softmax</code> (blocking entries before the softmax) and cross-entropy from page 1.</p>
+<div class="two"><div>
+<h3>(a) Pseudocode, shape on every line</h3>
+<div class="codehead"><b>pseudocode</b><button class="copy" data-target="c1">Copy</button></div>
+<pre id="c1"># z1, z2 : (N, d)    projections of view 1 and view 2 of N images
+z    = concat(z1, z2)             # (2N, d)   view-1 rows, then view-2 rows
+z    = z / length(z, per row)     # (2N, d)   every row has length 1
+S    = z @ z.T / tau              # (2N, 2N)  S[i][j] = cos(view i, view j) / tau
+S[i][i] = -infinity               # (2N, 2N)  a view is not its own candidate
+pos  = [N .. 2N-1, 0 .. N-1]      # (2N,)     column of each row's positive
+loss = mean over i of ( -S[i][pos[i]] + log(sum_j exp(S[i][j])) )   # scalar</pre>
+<h3>One anchor first (loop), then all at once</h3>
+<div class="codehead"><b>loop, one anchor i</b><button class="copy" data-target="c2">Copy</button></div>
+<pre id="c2">logits = S[i]                                         # (2N,)  similarities / tau
+loss_i = -logits[pos[i]] + torch.logsumexp(logits, 0)  # scalar</pre>
+<p>Vectorized wins: the 2N rows share one matrix product and one <code>cross_entropy</code> call, so there is no Python loop and the GPU does it in one go.</p>
+</div><div>
+<h3>(b) PyTorch</h3>
+<div class="codehead"><b>info_nce</b><button class="copy" data-target="c3">Copy</button></div>
+<pre id="c3">import torch
+import torch.nn.functional as F
+
+def info_nce(z1, z2, tau=0.5):
+    N = z1.shape[0]
+    z = torch.cat([z1, z2], dim=0)               # (2N, d)
+    z = F.normalize(z, dim=1)                    # (2N, d) unit rows
+    S = z @ z.T / tau                            # (2N, 2N)
+    eye = torch.eye(2 * N, dtype=torch.bool, device=z.device)
+    S = S.masked_fill(eye, float("-inf"))        # (2N, 2N) mask the diagonal
+    pos = torch.cat([torch.arange(N, 2 * N),
+                     torch.arange(0, N)]).to(z.device)   # (2N,) positive's column
+    return F.cross_entropy(S, pos)               # scalar</pre>
+<p><code>cross_entropy(S, pos)</code> treats each row of S as logits and <code>pos[i]</code> as the correct class, and averages. The masked diagonal gets probability 0.</p>
+<h3>Matching loss and variance hinge, side by side</h3>
+<div class="codehead"><b>the other two terms</b><button class="copy" data-target="c4">Copy</button></div>
+<pre id="c4">match = ((z1 - z2) ** 2).sum(dim=1).mean()   # (N,d)->(N,)->scalar. Constant encoder: 0
+
+def var_hinge(z, gamma=1.0):                 # z: (N, d) raw embeddings of ONE branch
+    std = torch.sqrt(z.var(dim=0) + 1e-4)    # (d,) spread of each dimension over the N rows
+    return F.relu(gamma - std).mean()        # scalar. Constant encoder: about gamma
+
+hinge = (var_hinge(z1) + var_hinge(z2)) / 2  # scalar, one term per branch
+loss = match + 2 * hinge                     # constant encoder: about 2*gamma, never 0</pre>
+<p>Check yourself: set <code>z1 = z2 = torch.ones(N, d)</code> and <code>info_nce</code> returns <code>log(2N − 1)</code>. Matching returns 0, and <code>var_hinge</code> returns <code>gamma - 0.01</code>: the 1e-4 inside the square root keeps the gradient finite and puts a constant encoder a hair under gamma. VICReg applies the variance term to each branch separately, on raw (unnormalized) embeddings, unlike <code>info_nce</code>, which normalizes first. The weight 2 matches panel (b). <span class="tag">VICReg details: Beyond lectures</span></p>
+</div></div>
+</div></section>
+
+<section class="band" id="drill"><div class="in">
+<h2>Drills with fresh numbers</h2>
+<p class="why"><b>Why it matters:</b> type an answer, press Check, and the full steps appear. Press New problem for another.</p>
+<div class="drill"><h3 style="margin-top:0">A. InfoNCE loss for one anchor</h3>
+<div id="d1Q"></div>
+<div class="row"><label>Loss (3 decimals okay): <input type="number" id="d1In" step="any" inputmode="decimal"></label><button id="d1Check">Check</button><button id="d1New">New problem</button></div>
+<div id="d1Out" aria-live="polite"></div></div>
+<div class="drill"><h3 style="margin-top:0">B. Does a constant encoder minimize this loss?</h3>
+<div id="d2Q"></div>
+<div class="row"><button id="d2Yes">Yes, a global minimum</button><button id="d2No">No</button><label>Its loss: <input type="number" id="d2In" step="any" inputmode="decimal"></label><button id="d2Check">Check</button><button id="d2New">New problem</button></div>
+<div id="d2Out" aria-live="polite"></div></div>
+<div class="drill"><h3 style="margin-top:0">C. What kind of task is this?</h3>
+<div id="d3Q"></div>
+<div class="row" id="d3Btns"><button data-v="img">Pretext task (images)</button><button data-v="txt">Pretext task (text)</button><button data-v="sup">Supervised</button><button data-v="uns">Unsupervised</button></div>
+<div class="row"><button id="d3Check">Check</button><button id="d3New">New problem</button></div>
+<div id="d3Out" aria-live="polite"></div></div>
+</div></section>
+
+<section class="band" id="exam"><div class="in">
+<h2>Try these from the exam</h2>
+<p><b>P11, P12, F14</b>, in <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code>.</p>
+</div></section>
+<script src="app.js"></script>
+</body>
+</html>

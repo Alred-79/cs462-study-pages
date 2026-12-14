@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running models fast</title>
+<meta name="claude:search" content="Interactive page on how a language model writes text and how that is made fast: token-by-token generation, prefill vs decode, the KV cache and its size, grouped-query attention, GPU memory vs compute bounds with a roofline, batching, and speculative decoding. You step through a chatbot reply, move sliders on a calculator and roofline, and practise with random drills. Dark teal hero, serif headings, diagrams and charts in a teal and coral palette.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+.chip{display:inline-block;font:600 14px var(--mono);padding:4px 10px;margin:3px 4px 3px 0;border-radius:8px;border:1.5px solid var(--rule);background:var(--card);color:var(--ink)}
+.chip.pr{border-color:var(--teal);background:var(--tealbg);color:var(--teal)}
+.chip.k{border-color:var(--teal);background:var(--tealbg);color:var(--teal)}
+.chip.new{border-color:var(--coral);background:var(--coralbg);color:var(--coral)}
+.chip.rej{border-color:var(--coral);background:var(--coralbg);color:var(--coral);text-decoration:line-through}
+.chip.skip{color:var(--mute);border-style:dashed;text-decoration:line-through;opacity:.7}
+.hero .chip{background:#ffffff1c;border-color:#ffffff44;color:#fff}
+.hero .chip.new{background:#fff;color:var(--hero);border-color:#fff}
+.hero .bar{color:#e7f2f1}.hero .bar i{background:#fff}.hero .bar i.c{background:#ffb49f}.hero .bar em{color:#fff}
+.hero h4{margin:.9em 0 .2em;font-size:14px;color:#bcd9d6;font-weight:600}
+.hero .st{min-height:3.2em;font-size:15px;color:#e7f2f1;margin:.6em 0}
+.flow{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:12px 30px;margin:1em 0;counter-reset:fl}
+.flow .st{position:relative;background:var(--card);border-radius:10px;padding:12px 14px 12px 14px;font-size:15px;border:1px solid var(--rule)}
+.flow .st::before{counter-increment:fl;content:counter(fl);display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--teal);color:var(--bg);font:700 13px Inter,sans-serif;margin-bottom:6px}
+.flow .st b{display:block;margin-bottom:2px}
+.flow .st:not(:last-child)::after{content:"\2192";position:absolute;right:-25px;top:50%;transform:translateY(-50%);color:var(--teal);font:700 22px Inter,sans-serif}
+.flow.loopback .st:last-child::after{content:"\21BA  repeat";position:absolute;right:10px;top:10px;transform:none;font:600 13px Inter,sans-serif;color:var(--coral)}
+@media(max-width:760px){.flow{grid-template-columns:minmax(0,1fr);gap:26px}.flow .st:not(:last-child)::after{content:"\2193";right:auto;left:20px;top:auto;bottom:-27px;transform:none}}
+.two .flow,.ph2 .flow{grid-template-columns:minmax(0,1fr);gap:26px}.two .flow .st:not(:last-child)::after,.ph2 .flow .st:not(:last-child)::after{content:"\2193";right:auto;left:20px;top:auto;bottom:-27px;transform:none}
+.ph2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:700px){.ph2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border-radius:10px;padding:12px 16px}
+.card h4{margin:0 0 6px;font-size:15px}
+.dl{display:grid;gap:2px;font-size:14px;color:var(--mute)}
+.dl input{font:16px var(--mono);min-height:44px;padding:0 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:min(100%,16em)}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;min-height:44px;border:1.5px solid var(--rule);border-radius:10px;margin:6px 0;cursor:pointer;max-width:70ch}
+.opt input{margin-top:5px;width:18px;height:18px;accent-color:var(--teal);flex:none}
+.sol{font-size:15px}.sol li{margin:.35em 0}
+.drill{background:var(--card);border-radius:12px;padding:14px 18px;margin:.8em 0}
+.drill .q p{font-size:16.5px}
+.drill .fb{margin:.6em 0}
+.tw .cap{font-size:14px;color:var(--mute)}
+.eq.w{white-space:pre-wrap;overflow-wrap:anywhere}
+.mk{margin:.4em 0;font-size:13px;color:var(--mute)}
+.bt{font-size:12.5px;border:1px solid var(--rule);border-radius:99px;padding:1px 9px;color:var(--mute);margin-left:6px;font-weight:400}
+.rule-list li{margin:.35em 0}
+.sidebyside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:700px){.sidebyside{grid-template-columns:minmax(0,1fr)}}
+.cmp td:first-child,.cmp th:first-child{font-weight:600}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+<div class="in">
+<h1>Running models fast</h1>
+<p class="why"><b>A chatbot writes its reply one small piece at a time,</b> and every piece needs the whole model. Press Step and watch the reply for the bus-12 question get written. The right-hand counters compare the work with a <b>KV cache</b> (the saved key and value vectors of earlier tokens, explained below) against redoing everything each time.</p>
+<div class="hgrid">
+ <div>
+  <h4>Prompt (the rider asks)</h4><div id="hPrompt"></div>
+  <h4>Reply so far (one token per step)</h4><div id="hReply"></div>
+  <h4>KV cache: <span id="hCount"></span></h4><div id="hCache"></div>
+  <p class="st" id="hStatus" aria-live="polite"></p>
+  <div class="row"><button id="hStep">Step</button><button id="hRun">Run</button><button id="hReset">Reset</button></div>
+  <p class="note" style="color:#bcd9d6">Teaching numbers, not course data: a made-up 6-token prompt and 7-token reply.</p>
+ </div>
+ <div>
+  <ol class="loop" id="hLoop">
+   <li><b>1 · Prefill</b><span>whole prompt in one pass; store every token's K and V</span></li>
+   <li><b>2 · Decode, one token at a time</b><span>feed only the newest token; add its k, v; predict the next</span></li>
+  </ol>
+  <h4>Token-passes so far (one token through all layers)</h4>
+  <div class="bars"><div class="bar"><span>With cache</span><i id="hbW"></i><em id="hbWo">0</em></div><div class="bar"><span>No cache</span><i class="c" id="hbN"></i><em id="hbNo">0</em></div></div>
+  <div class="ing">
+   <div><b>Prefill</b>compute-bound</div>
+   <div><b>Decode</b>memory-bound</div>
+   <div><b>KV cache</b>grows each step</div>
+   <div><b>Speed-ups</b>GQA, batching, drafts</div>
+  </div>
+  <p class="note" style="color:#bcd9d6"><b style="color:#fff">Compute-bound</b>: the arithmetic is the limit. <b style="color:#fff">Memory-bound</b>: waiting for data from memory is the limit. <b style="color:#fff">GQA</b> (grouped-query attention): heads share keys and values to shrink the cache. All three are explained below.</p>
+ </div>
+</div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#pre">Before you start</a><a href="#gen">One token at a time</a><a href="#phases">Prefill and decode</a><a href="#cache">KV cache</a><a href="#size">Cache size</a><a href="#share">Shrinking the cache</a><a href="#gpu">GPU basics</a><a href="#batch">Batching</a><a href="#spec">Speculative decoding</a><a href="#round">Roundup</a><a href="#code">Code it</a><a href="#drill">Drills</a><a href="#exam">Exam list</a>
+</nav>
+
+<!-- ======================= PRE ======================= -->
+<section class="band" id="pre"><div class="in">
+<h2>Before you start: three things this page uses</h2>
+<p class="why"><b>Why it matters:</b> every speed trick below is about avoiding work in attention. You need only what a token turns into, and what a causal model is not allowed to look at.</p>
+<div class="two">
+<div>
+<h3>Where q, k and v come from</h3>
+<p>Inside a layer, each token is a row of numbers <b>x</b>, its hidden vector, length <b>d_model</b>. Three weight matrices turn it into three vectors:</p>
+<code class="eq">q = x · W_Q     x: (1, d_model)   W_Q: (d_model, d_k)   q: (1, d_k)
+k = x · W_K                       W_K: (d_model, d_k)   k: (1, d_k)
+v = x · W_V                       W_V: (d_model, d_v)   v: (1, d_v)
+for T tokens stacked:  X: (T, d_model)  →  Q, K, V: (T, d_k) or (T, d_v)</code>
+<p><b>d_k</b> is the length of each query and key vector, so that dot products q·k are defined. With H heads, each head has its own, with d_k = d_model ÷ H. The attention score of token <i>i</i> on token <i>j</i> is q<sub>i</sub>·k<sub>j</sub> ÷ √d_k, and softmax turns each token's scores into weights over the values.</p>
+<h3>Words used on this page</h3>
+<table class="stack"><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody>
+<tr><td data-l="Word">K, V, KV cache</td><td data-l="Meaning">All the keys and values of earlier tokens, saved in GPU memory so they are not recomputed.</td></tr>
+<tr><td data-l="Word">compute-bound, memory-bound</td><td data-l="Meaning">Which is the bottleneck: arithmetic speed, or the speed of fetching data from memory. Defined properly in the GPU section.</td></tr>
+<tr><td data-l="Word">GQA</td><td data-l="Meaning">Grouped-query attention: groups of heads share one K, V pair, so the cache is smaller.</td></tr>
+<tr><td data-l="Word">fp16</td><td data-l="Meaning">A 16-bit floating-point number: 2 bytes.</td></tr>
+<tr><td data-l="Word">MiB, GiB</td><td data-l="Meaning">Binary units: 1 MiB = 2<sup>20</sup> bytes, 1 GiB = 2<sup>30</sup> = 1,073,741,824 bytes.</td></tr>
+<tr><td data-l="Word">tera, TB/s</td><td data-l="Meaning">Tera = 10<sup>12</sup>, in decimal. 1 TB/s = 10<sup>12</sup> bytes per second; 1 TFLOP/s = 10<sup>12</sup> operations per second. (TB/s is decimal while GiB is binary, so they are not the same size of "giga".)</td></tr>
+</tbody></table>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">The causal mask, in one picture</h3>
+<svg viewBox="0 0 320 250" role="img" aria-label="Five by five grid: each token may attend to itself and earlier tokens (lower triangle), but not to later ones" style="width:100%;max-width:420px;height:auto;display:block">
+<text x="8" y="14" style="fill:var(--mute);font-size:12px">rows = the token asking, columns = token looked at</text>
+<g font-size="12" text-anchor="middle" style="fill:var(--ink)">
+<text x="68" y="34">1</text><text x="108" y="34">2</text><text x="148" y="34">3</text><text x="188" y="34">4</text><text x="228" y="34">5</text>
+<text x="40" y="64">1</text><text x="40" y="104">2</text><text x="40" y="144">3</text><text x="40" y="184">4</text><text x="40" y="224">5</text></g>
+<g style="fill:var(--tealbg);stroke:var(--teal)">
+<rect x="50" y="42" width="36" height="36"/>
+<rect x="50" y="82" width="36" height="36"/><rect x="90" y="82" width="36" height="36"/>
+<rect x="50" y="122" width="36" height="36"/><rect x="90" y="122" width="36" height="36"/><rect x="130" y="122" width="36" height="36"/>
+<rect x="50" y="162" width="36" height="36"/><rect x="90" y="162" width="36" height="36"/><rect x="130" y="162" width="36" height="36"/><rect x="170" y="162" width="36" height="36"/>
+<rect x="50" y="202" width="36" height="36"/><rect x="90" y="202" width="36" height="36"/><rect x="130" y="202" width="36" height="36"/><rect x="170" y="202" width="36" height="36"/><rect x="210" y="202" width="36" height="36"/></g>
+<g style="fill:var(--card);stroke:var(--rule)">
+<rect x="90" y="42" width="36" height="36"/><rect x="130" y="42" width="36" height="36"/><rect x="170" y="42" width="36" height="36"/><rect x="210" y="42" width="36" height="36"/>
+<rect x="130" y="82" width="36" height="36"/><rect x="170" y="82" width="36" height="36"/><rect x="210" y="82" width="36" height="36"/>
+<rect x="170" y="122" width="36" height="36"/><rect x="210" y="122" width="36" height="36"/>
+<rect x="210" y="162" width="36" height="36"/></g>
+<g font-size="11" text-anchor="middle" style="fill:var(--mute)"><text x="108" y="64">no</text><text x="188" y="104">no</text><text x="228" y="144">no</text></g>
+<text x="262" y="224" style="fill:var(--teal);font-size:12px">allowed</text>
+<text x="262" y="60" style="fill:var(--mute);font-size:12px">hidden</text>
+</svg>
+<p class="cap" style="font-size:14px;color:var(--mute)">Teal = allowed, grey = hidden. Token 3 may look at tokens 1, 2 and 3 but never 4 or 5. Generation writes text left to right, so a token can only depend on what came before it.</p>
+</div>
+</div>
+</div></section>
+
+<!-- ======================= GEN ======================= -->
+<section class="band" id="gen"><div class="in">
+<h2>A language model writes one token at a time</h2>
+<p class="why"><b>Why it matters:</b> the transit app's chatbot answers "Is bus 12 running late?" with a sentence. It does not produce the sentence in one go. Every speed trick on this page exists because of how that sentence gets written.</p>
+<div class="two">
+<div>
+<p>A <b>token</b> is a piece of text: often a whole word, sometimes part of one, sometimes punctuation. The model's only skill is this: <b>given all the tokens so far, give a score to every token it knows, as the next one.</b> Scores go through softmax (page 1) to become probabilities. Then one token is chosen and added to the end.</p>
+<div class="flow loopback" style="--n:3">
+<div class="st"><b>Read</b>All tokens so far go through the model.</div>
+<div class="st"><b>Score</b>One probability for every token in the vocabulary.</div>
+<div class="st"><b>Pick and append</b>The chosen token joins the text. Stop at the end-of-reply token.</div>
+</div>
+<p>This is <b>autoregressive</b> generation: each new token is predicted from the earlier ones, then becomes part of the input for the next. The reply cannot be written in parallel, because token 5 depends on which token 4 was chosen.</p>
+<h3>Greedy or sampling, in one line each</h3>
+<table class="stack"><thead><tr><th>Rule</th><th>Pick</th><th>Result</th></tr></thead><tbody>
+<tr><td data-l="Rule">Greedy</td><td data-l="Pick">the highest-probability token</td><td data-l="Result">same reply every time; can get repetitive</td></tr>
+<tr><td data-l="Rule">Sampling</td><td data-l="Pick">a random draw using the probabilities</td><td data-l="Result">varied replies; unlikely tokens sometimes appear</td></tr>
+</tbody></table>
+<p><b>Temperature τ</b> (tau) divides the scores (logits) before softmax: τ below 1 sharpens the distribution toward greedy, τ above 1 flattens it. Same softmax as page 1. (This page uses T for a count of tokens, so the temperature is τ here.)</p>
+<p><b>Worked example.</b> Scores 2, 1, 0.</p>
+<code class="eq">τ = 1:  e^2, e^1, e^0 = 7.39, 2.72, 1.00   sum 11.11   probs 0.665, 0.245, 0.090
+τ = 2:  scores/2 = 1, 0.5, 0   e^ = 2.72, 1.65, 1.00   sum 5.37   probs 0.506, 0.307, 0.186</code>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">Write the reply yourself</h3>
+<div class="row"><button id="gGreedy" class="on">Greedy</button><button id="gSample">Sample</button></div>
+<label class="sl">Temperature τ<input type="range" id="gT" min="0.2" max="2" step="0.1" value="1"><output id="gTO">1.0</output></label>
+<p class="cap">Probabilities for the next token (after dividing the scores by τ):</p>
+<div class="bars" id="gBars"></div>
+<div class="row"><button id="gNext">Next token</button><button id="gRestart">Restart</button></div>
+<p class="cap">Reply so far:</p><div id="gOut"></div>
+<p class="mk">Teaching numbers, not a real model's scores. Real models condition each step on everything before it.</p>
+</div>
+</div>
+<div class="diff"><h4>Why one at a time wins (the alternative)</h4><p>Writing all positions at once would have to guess token 5 without knowing token 4. The sentence could contradict itself ("Bus 12 is 8 min early late"). Choosing and appending one token at a time keeps every token consistent with those before it. The price is that a 100-token reply needs about 100 sequential passes.</p></div>
+</div></section>
+
+<!-- ======================= PHASES ======================= -->
+<section class="band" id="phases"><div class="in">
+<h2>Two phases: read the prompt, then write the reply</h2>
+<p class="why"><b>Why it matters:</b> the rider's question arrives all at once, but the reply is produced one token per step. These two jobs stress the hardware in opposite ways.</p>
+<div class="ph2">
+<div class="card"><h4>Prefill: the prompt, all at once</h4>
+<div><span class="chip pr">Is</span><span class="chip pr">bus</span><span class="chip pr">12</span><span class="chip pr">running</span><span class="chip pr">late</span><span class="chip pr">?</span></div>
+<div class="flow" style="--n:2"><div class="st"><b>One pass over all 6 tokens</b>Known tokens are processed side by side (parallel), like training. No waiting on a choice.</div><div class="st"><b>Output</b>The K and V of every prompt token are stored; the last position gives the first reply token.</div></div></div>
+<div class="card"><h4>Decode: one new token per step</h4>
+<div><span class="chip new">Bus</span><span class="chip">12</span><span class="chip">is</span> <span class="note">...</span></div>
+<div class="flow" style="--n:2"><div class="st"><b>One pass per new token</b>Only the token just chosen goes in. Each step must wait for the previous token.</div><div class="st"><b>Output</b>Its K and V are added to the store; the model predicts the next token.</div></div></div>
+</div>
+<div class="two" style="margin-top:16px">
+<div>
+<p>The slide's wording: prefilling is one feed-forward pass; after that each predicted token is one more pass. If the prompt has P tokens and the reply n tokens:</p>
+<code class="eq">sequential passes = 1 (prefill)  +  (n − 1) (decode)  =  n
+tokens handled per pass: prefill P, every decode pass 1</code>
+<p><b>Worked example.</b> P = 120 prompt tokens, n = 30 reply tokens: 1 + 29 = 30 passes. Tokens handled = 120 + 29 = 149, an average of 149 ÷ 30 = 4.97 per pass. But the first pass handled 120 and the other 29 handled one each.</p>
+</div>
+<div class="w tw">
+<label class="sl">Prompt tokens P<input type="range" id="phP" min="1" max="400" step="1" value="120"><output id="phPO">120</output></label>
+<label class="sl">Reply tokens n<input type="range" id="phN" min="1" max="200" step="1" value="30"><output id="phNO">30</output></label>
+<div class="bars"><div class="bar"><span>Prefill pass</span><i id="phA"></i><em id="phAo"></em></div><div class="bar"><span>Each decode pass</span><i class="c" id="phB"></i><em id="phBo"></em></div></div>
+<div class="read"><div>sequential passes<b class="t" id="phPasses"></b></div><div>average tokens per pass<b id="phAvg"></b></div></div>
+<code class="eq w" id="phEq"></code>
+</div>
+</div>
+<div class="diff"><h4>Looks alike: prefill vs decode</h4><p><b>Test:</b> are the tokens already known? Prefill: yes, all of them, so they go through together. Decode: no, the next token does not exist until the last pass finishes, so it runs one token at a time. Prefill is many tokens per pass; decode is one.</p></div>
+</div></section>
+
+<!-- ======================= CACHE ======================= -->
+<section class="band" id="cache"><div class="in">
+<h2>The KV cache: do not redo work that cannot change</h2>
+<p class="why"><b>Why it matters:</b> without it, each new word in the bus-12 reply would re-read the whole conversation. A 500-token reply would repeat the same arithmetic hundreds of times.</p>
+<div class="two">
+<div>
+<h3>What attention needs (recap)</h3>
+<p>In each attention layer a token <i>i</i> gets three vectors, each of length d_model: a <b>query</b> q<sub>i</sub> (what am I looking for), a <b>key</b> k<sub>i</sub> (what do I offer) and a <b>value</b> v<sub>i</sub> (what do I hand over). Token <i>t</i>'s output mixes the values of tokens 1..t, weighted by softmax(q<sub>t</sub>·k<sub>j</sub> ÷ √d<sub>k</sub>) over the keys.</p>
+<p>A GPT-style (causal) model has a mask, so token <i>j</i> only looks at tokens up to <i>j</i>. Therefore k<sub>j</sub> and v<sub>j</sub> are fixed once token <i>j</i> exists: <b>later tokens never change them.</b> And q<sub>j</sub> is only used to compute token <i>j</i>'s own output, which is already finished.</p>
+<p><b>Why this holds in every layer, not only the first.</b> In layer 1, token <i>j</i>'s hidden vector comes from its own embedding. Its attention output uses only tokens 1 to <i>j</i> (the mask), so layer 1's output for token <i>j</i> depends on tokens ≤ <i>j</i> only. Layer 2's keys and values for token <i>j</i> are computed from that output, so they too depend on tokens ≤ <i>j</i> only, and so on up the stack. A new token <i>t</i> &gt; <i>j</i> is invisible to token <i>j</i> at every layer, so nothing stored for <i>j</i> ever goes stale.</p>
+<div class="flow" style="--n:4">
+<div class="st"><b>Compute</b>q, k, v for the new token only.</div>
+<div class="st"><b>Append</b>k and v join the stored K and V (one column more).</div>
+<div class="st"><b>Attend</b>The new q scores all stored keys, softmax, mix stored values.</div>
+<div class="st"><b>Predict</b>The output picks the next token; repeat.</div>
+</div>
+<code class="eq">K_all = [ K_cached ; k_new ]     shape (t, d_model) after the append, from (t−1, d_model)
+V_all = [ V_cached ; v_new ]     shape (t, d_model)
+w     = softmax(q_new · K_allᵀ ÷ √d_k)     shape (1, t)
+out   = w · V_all                          shape (1, d_model)</code>
+<p>The cache is exact, not an approximation: the stored numbers are the same ones a recompute would give. No mask is needed in a decode step, because the cache holds only the past and the newest token.</p>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">Step through the decode</h3>
+<label class="sl">Decode step t<input type="range" id="cT" min="1" max="8" step="1" value="3"><output id="cTO">3</output></label>
+<svg class="ch" id="cSvg" role="img" aria-label="Cached keys and values with the one new column highlighted and attention weights above"></svg>
+<p id="cNow" style="font-size:15px"></p>
+<p class="cap">Token-passes so far, including the shared prefill of 4 prompt tokens:</p>
+<div class="bars"><div class="bar"><span>With cache</span><i id="cbW"></i><em id="cbWo"></em></div><div class="bar"><span>No cache</span><i class="c" id="cbN"></i><em id="cbNo"></em></div></div>
+<p class="mk">Teaching numbers: attention weights are made up to show the idea.</p>
+</div>
+</div>
+<div class="two" style="margin-top:12px">
+<div>
+<h3>Worked example: counting the work</h3>
+<p>Prompt P = 5 tokens, reply n = 4 tokens. Count "token-passes": one token through all layers.</p>
+<code class="eq">With cache:   prefill 5, then 3 decode passes of 1 each      5 + 3 = 8
+No cache:     pass lengths 5, 6, 7, 8 (re-run everything)     5+6+7+8 = 26
+formulas:     P + (n−1) = 8        n·P + n(n−1)/2 = 20 + 6 = 26</code>
+<div class="diff"><h4 class="bad">The alternative: no cache</h4><p>Without a cache, the token-passes (the projections and feed-forward blocks) grow with the square of the reply length. With the cache they grow linearly. Use the box on the right to see the gap open up for long chats.</p><p><b>Not everything gets linear.</b> Attention over the cache still reads all t stored keys at every step, so the attention work over a whole reply is still quadratic. The cache removes the recomputation, not the reading.</p></div>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">Scale it up</h3>
+<div class="row"><label class="dl">Prompt tokens P<input type="number" id="sP" value="500" min="1"></label><label class="dl">Reply tokens n<input type="number" id="sN" value="500" min="1"></label></div>
+<code class="eq w" id="sOut"></code>
+<p class="note">This counts token-passes only (projections and feed-forward). The cache's real cost is memory, next section.</p>
+</div>
+</div>
+<div class="diff"><h4>Why the cache wins</h4><p>The same answer for far less work: only the newest token is computed each step, and everything older is a lookup. The next section shows what you pay for that in memory.</p></div>
+</div></section>
+
+<!-- ======================= SIZE ======================= -->
+<section class="band" id="size"><div class="in">
+<h2>How big is the cache?</h2>
+<p class="why"><b>Why it matters:</b> the app's chatbot serves many riders at once, each with a long conversation. The cache, not the model, is what eventually fills the GPU.</p>
+<div class="two">
+<div>
+<h3>Derive it from what is stored</h3>
+<ol class="rule-list">
+<li>Per layer, per token: one key vector and one value vector. Each has <b>d_model</b> numbers (all heads side by side add up to d_model). That is 2 × d_model numbers.</li>
+<li>Every layer has its own K and V, so multiply by the number of <b>layers L</b>.</li>
+<li>Each number takes <b>bytes b</b>: fp16 = 2.</li>
+</ol>
+<code class="eq">bytes per token = 2 × L × d_model × b          (2 = K and V)
+total bytes     = bytes per token × tokens T × batch B
+GiB             = total bytes ÷ 2^30  (1 GiB = 1,073,741,824 bytes)</code>
+<p><b>Worked example.</b> L = 10, d_model = 1,024, fp16, T = 1,024 tokens, batch 2.</p>
+<code class="eq">bytes per token = 2 × 10 × 1,024 × 2 = 40,960
+token slots     = 1,024 × 2 = 2,048
+total bytes     = 40,960 × 2,048 = 83,886,080
+GiB             = 83,886,080 ÷ 1,073,741,824 = 0.078125   (that is 80 MiB)</code>
+<div class="diff"><h4>Looks alike: KV cache vs weights</h4><p><b>Test:</b> does it grow when another user or another token arrives? The cache does: it scales with tokens × batch and is created at run time. The weights are fixed once the model is loaded, whatever the traffic. In a long chat or a big batch the cache can end up larger than the model.</p></div>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">KV cache calculator</h3>
+<div class="row"><label class="dl">Layers L<input type="number" id="kL" value="32" min="1"></label><label class="dl">d_model<input type="number" id="kD" value="4096" min="1"></label></div>
+<div class="row"><label class="dl">Tokens per sequence T<input type="number" id="kT" value="4096" min="1"></label><label class="dl">Batch B<input type="number" id="kB" value="2" min="1"></label></div>
+<div class="row"><span class="note">Bytes per number:</span><button data-bytes="1">int8 = 1</button><button data-bytes="2" class="on">fp16 = 2</button><button data-bytes="4">fp32 = 4</button></div>
+<code class="eq" id="kCalc"></code>
+<div class="read"><div>bytes per token<b id="kBpt"></b></div><div>total cache<b class="c" id="kTot"></b></div><div>weights (est.)<b class="t" id="kW"></b></div></div>
+<svg class="ch" id="kSvg" role="img" aria-label="Chart: the cache grows with tokens while the weights stay flat"></svg>
+<p class="note"><span class="bt">Beyond lectures</span> Weights shown as about 12 × L × d_model² numbers (a common estimate for a standard transformer). Teal line = weights, coral = your cache. With the batch you set, they cross at about 6 × d_model ÷ B tokens per sequence (the chart's horizontal axis): <b id="kCross"></b>.</p>
+</div>
+</div>
+</div></section>
+
+<!-- ======================= SHARE ======================= -->
+<section class="band" id="share"><div class="in">
+<h2>Shrinking the cache by sharing keys and values</h2>
+<p class="why"><b>Why it matters:</b> if the cache fills the GPU, fewer riders can be served at once, or each chat must be cut short. One fix is to store fewer keys and values.</p>
+<div class="two">
+<div>
+<p>An attention layer splits d_model across H <b>heads</b>, each looking for something different. In standard <b>multi-head attention (MHA)</b> each head has its own query, key and value, so the cache stores H separate K, V pairs. The queries can stay as they are. The saving comes from letting several query heads <b>share</b> one K, V pair.</p>
+<table class="stack cmp"><thead><tr><th>Design</th><th class="n">K,V pairs stored</th><th>How heads share</th></tr></thead><tbody>
+<tr><td data-l="Design">Multi-head (MHA)</td><td class="n" data-l="K,V pairs">H</td><td data-l="Sharing">none: every head has its own K, V</td></tr>
+<tr><td data-l="Design">Multi-query (MQA)</td><td class="n" data-l="K,V pairs">1</td><td data-l="Sharing">all heads share one K, V</td></tr>
+<tr><td data-l="Design">Grouped-query (GQA)</td><td class="n" data-l="K,V pairs">G, with 1 &lt; G &lt; H</td><td data-l="Sharing">heads are split into G groups; each group shares one K, V</td></tr>
+</tbody></table>
+<code class="eq">bytes per token = 2 × L × G × d_head × b      d_head = d_model ÷ H
+ratio to MHA    = G ÷ H</code>
+<p><b>Worked example.</b> L = 32, d_model = 4,096, H = 32 heads (d_head = 128), fp16:</p>
+<code class="eq">MHA  G = 32:  2 × 32 × 32 × 128 × 2 = 524,288 bytes   (0.5 MiB)
+GQA  G = 8:   2 × 32 ×  8 × 128 × 2 = 131,072 bytes   ratio 8/32 = 1/4
+MQA  G = 1:   2 × 32 ×  1 × 128 × 2 =  16,384 bytes   ratio 1/32</code>
+<div class="diff"><h4>Looks alike: MQA vs GQA</h4><p><b>Test:</b> count the groups. MQA is the special case G = 1 (one K, V for everyone). GQA is any G between 1 and H, and G = H is ordinary MHA again. So MHA, GQA and MQA are one dial, turned from H down to 1.</p></div>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">Turn the dial (8 heads)</h3>
+<div class="row"><button data-g="8" class="on">MHA, 8 groups</button><button data-g="4">GQA, 4</button><button data-g="2">GQA, 2</button><button data-g="1">MQA, 1</button></div>
+<svg class="ch" id="shSvg" role="img" aria-label="Query heads connected to the shared key and value pairs they use"></svg>
+<div class="read"><div>design<b id="shName" style="font-size:17px"></b></div><div>cache vs MHA<b class="t" id="shRatio"></b></div><div>per token at your calculator model<b id="shBpt"></b></div></div>
+<p class="note">Numbers use the model in the calculator above, with its heads treated as 8.</p>
+</div>
+</div>
+<div class="two" style="margin-top:12px">
+<div>
+<h3>Quality against memory</h3>
+<table class="stack"><thead><tr><th>Design</th><th>Cache</th><th>Quality</th></tr></thead><tbody>
+<tr><td data-l="Design">MHA</td><td data-l="Cache" class="bad">largest</td><td data-l="Quality" class="good">best, the baseline</td></tr>
+<tr><td data-l="Design">MQA</td><td data-l="Cache" class="good">smallest</td><td data-l="Quality" class="bad">all heads forced to look through one K, V: some loss</td></tr>
+<tr><td data-l="Design">GQA</td><td data-l="Cache" class="good">small (G ÷ H)</td><td data-l="Quality">close to MHA</td></tr>
+</tbody></table>
+<p class="note"><span class="bt">Beyond lectures</span> Reported results (the GQA paper) find GQA near MHA quality; MQA loses a little and can train less stably. A model must be trained, or briefly retrained, with the shared layout. You cannot just delete heads from a finished MHA model.</p>
+</div>
+<div class="diff"><h4>Why GQA is the common middle</h4><p>MQA saves the most memory but squeezes every head through one K, V. MHA keeps every head independent but stores the most. GQA with a few groups keeps most of the saving (a 4× smaller cache in the example) while letting different groups look for different things.</p></div>
+</div>
+</div></section>
+
+<!-- ======================= GPU ======================= -->
+<section class="band" id="gpu"><div class="in">
+<h2>GPU basics: are you waiting on math or on memory?</h2>
+<p class="why"><b>Why it matters:</b> the bus chatbot's GPU is very fast at arithmetic, yet it writes a reply slowly. Whether more arithmetic speed would help depends on a single ratio.</p>
+<div class="two">
+<div>
+<p>A GPU has two parts that matter here.</p>
+<ul>
+<li><b>Compute units</b> do the arithmetic. Their speed is <b>peak FLOP/s</b> (floating-point operations per second; one multiply or one add is one FLOP).</li>
+<li><b>Memory</b> (large, off the compute chip) holds the weights. Its speed is the <b>bandwidth</b>, in <b>bytes/s</b>: how fast numbers can be delivered to the compute units.</li>
+</ul>
+<div class="flow" style="--n:3">
+<div class="st"><b>Memory</b>weights wait here</div>
+<div class="st"><b>Bytes per second</b>the delivery pipe</div>
+<div class="st"><b>Compute units</b>multiply and add, peak FLOP/s</div>
+</div>
+<p>A job moves some bytes and does some FLOPs. Its <b>arithmetic intensity</b> is the FLOPs done for each byte moved:</p>
+<code class="eq">intensity = FLOPs ÷ bytes moved          (FLOPs per byte)
+time ≥ FLOPs ÷ peak FLOP/s     (the math needs this long)
+time ≥ bytes ÷ bytes/s         (the delivery needs this long)
+the bigger of the two wins</code>
+<p>Plot speed against intensity and you get two roofs: a slope (bandwidth × intensity, you are waiting on memory) that ends at a flat roof (peak FLOP/s, you are waiting on math). They meet at the <b>ridge point</b>:</p>
+<code class="eq">ridge = peak FLOP/s ÷ bytes/s            (FLOPs per byte)
+intensity &lt; ridge  → memory-bound  (compute units sit idle waiting for data)
+intensity &gt; ridge  → compute-bound (the pipe is fast enough; math is the limit)</code>
+<p><b>Worked example.</b> A GPU with 200 TFLOP/s peak and 0.8 TB/s: ridge = 200 ÷ 0.8 = 250 FLOPs/byte (the tera units cancel). A job at intensity 50 gets 0.8 × 50 = 40 TFLOP/s, 20% of peak: memory-bound. A job at 500 would need 0.8 × 500 = 400 TFLOP/s of data delivery but peak is only 200: compute-bound, 200 TFLOP/s.</p>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">Roofline</h3>
+<div class="row"><button data-gpu="A" class="on">GPU A</button><button data-gpu="B">GPU B</button><button data-gpu="C">GPU C</button><label class="dl">Peak TFLOP/s<input type="number" id="gPeak" value="300" min="1" step="any"></label><label class="dl">TB/s<input type="number" id="gBw" value="1.5" min="0.01" step="any"></label></div>
+<label class="sl">Intensity<input type="range" id="rIn" min="0" max="4" step="0.01" value="1.699"><output id="rIO"></output></label>
+<div class="row"><span class="note">Jump to:</span><button data-i="10">10</button><button data-i="100">100</button><button data-i="1000">1,000</button></div>
+<svg class="ch" id="rSvg" role="img" aria-label="Roofline: sloped memory roof meeting the flat compute roof at the ridge point, with a movable dot"></svg>
+<div class="read"><div>intensity<b id="rI"></b></div><div>you get<b id="rAtt"></b></div><div>of peak<b id="rUtil"></b></div><div>ridge<b id="rRidge"></b></div><div>limit<b id="rLim"></b></div></div>
+<code class="eq w" id="rEq"></code>
+<p class="mk">Teaching GPUs, not real products.</p>
+</div>
+</div>
+</div></section>
+
+<!-- ======================= BATCH ======================= -->
+<section class="band" id="batch"><div class="in">
+<h2>A linear layer's intensity is the batch size</h2>
+<p class="why"><b>Why it matters:</b> this one fact explains why decoding one rider's reply wastes the GPU, why serving many riders together is nearly free, and why prefill is a different regime.</p>
+<div class="two">
+<div>
+<p>A d × d linear layer (a weight matrix W, shape (d, d)) applied to B tokens (an input X of shape (B, d)) gives Y = X·W of shape (B, d). <b>Here B means the number of tokens processed in one step</b>: the prompt length in prefill, the number of riders in decode (one new token each).</p>
+<svg viewBox="0 0 520 240" role="img" aria-label="Memory sends the weight matrix W to the compute units once; each of the B rows of X is multiplied by it, giving B rows of Y" style="width:100%;max-width:560px;height:auto;display:block;margin:.6em 0">
+<g font-size="12" style="fill:var(--ink)" text-anchor="middle">
+<rect x="190" y="8" width="140" height="34" rx="6" style="fill:var(--card);stroke:var(--mute)"/><text x="260" y="30">GPU memory</text>
+<path d="M260 42 V78" style="stroke:var(--coral);stroke-width:2.5;fill:none"/><path d="M254 72 L260 82 L266 72 Z" style="fill:var(--coral)"/>
+<text x="332" y="64" text-anchor="start" style="fill:var(--coral)">read once: 2d² bytes</text>
+<rect x="200" y="84" width="120" height="120" rx="6" style="fill:var(--coralbg);stroke:var(--coral);stroke-width:2"/><text x="260" y="140" class="lab">W</text><text x="260" y="158">(d × d)</text>
+<g style="fill:var(--tealbg);stroke:var(--teal)">
+<rect x="20" y="104" width="110" height="16" rx="3"/><rect x="20" y="126" width="110" height="16" rx="3"/><rect x="20" y="148" width="110" height="16" rx="3"/><rect x="20" y="170" width="110" height="16" rx="3"/>
+<rect x="390" y="104" width="110" height="16" rx="3"/><rect x="390" y="126" width="110" height="16" rx="3"/><rect x="390" y="148" width="110" height="16" rx="3"/><rect x="390" y="170" width="110" height="16" rx="3"/></g>
+<path d="M134 145 H196 M324 145 H386" style="stroke:var(--teal);stroke-width:2;fill:none"/>
+<text x="75" y="98">X: B rows</text><text x="445" y="98">Y: B rows</text>
+<text x="75" y="206">each row = one token</text><text x="260" y="226">one read of W serves all B rows: 2Bd² FLOPs for 2d² bytes</text></g>
+</svg>
+<ol class="rule-list">
+<li><b>FLOPs.</b> Each of the B·d outputs is a dot product of length d: about 2d operations (d multiplies and about d adds). Total = <b>2 × B × d²</b>.</li>
+<li><b>Bytes.</b> The weights are d² numbers × 2 bytes (fp16) = <b>2d² bytes</b>, read from memory once. The activations (the B·d numbers of X in, and the same of Y out) are small next to d² when B is much less than d, so we ignore them.</li>
+<li><b>Intensity.</b> 2Bd² ÷ 2d² = <b>B</b> FLOPs per byte.</li>
+</ol>
+<code class="eq">intensity ≈ B                      each weight read from memory serves B tokens
+memory-bound if B &lt; ridge,  compute-bound if B &gt; ridge</code>
+<p class="note">That simplification assumed B ≪ d. Counting the activations as well (2Bd bytes in and 2Bd out), bytes = 2d² + 4Bd, so intensity = B ÷ (1 + 2B/d). For the prefill preset (B = 2,000, d = 4,096) that is 2,000 ÷ (1 + 4,000/4,096) = 2,000 ÷ 1.977 ≈ 1,012: a bit under B, and still far above the ridge, so still compute-bound.</p>
+<p><b>Worked example.</b> d = 2,048, B = 8, on the widget's default GPU A (300 TFLOP/s, 1.5 TB/s, ridge 200): FLOPs = 2 × 8 × 2,048² = 67,108,864; weight bytes = 2 × 2,048² = 8,388,608; intensity = 67,108,864 ÷ 8,388,608 = 8. Since 8 &lt; 200, it is memory-bound. To reach the ridge you would need B ≈ 200.</p>
+<table class="stack"><thead><tr><th>Phase</th><th>Tokens per weight read</th><th>Typical regime</th></tr></thead><tbody>
+<tr><td data-l="Phase">Prefill</td><td data-l="Tokens">the whole prompt, B in the hundreds or more</td><td data-l="Regime" class="good">compute-bound</td></tr>
+<tr><td data-l="Phase">Decode, 1 rider</td><td data-l="Tokens">1</td><td data-l="Regime" class="bad">memory-bound</td></tr>
+<tr><td data-l="Phase">Decode, many riders batched</td><td data-l="Tokens">one per rider</td><td data-l="Regime">memory-bound until the batch nears the ridge</td></tr>
+</tbody></table>
+<p><b>Why batching raises throughput.</b> At small B the step time is set by reading the weights, and that time does not depend on B. Putting B riders in one step reads the weights once for all of them: B times the tokens for about the same time.</p>
+<div class="diff"><h4>Looks alike: throughput vs latency</h4><p><b>Test:</b> whose clock is it? <b>Throughput</b> is tokens per second across all riders; batching raises it. <b>Latency</b> is how long one rider waits per token, the time per step. Below the ridge, a bigger batch adds almost no step time, so throughput climbs for free. Above the ridge, step time grows with B and throughput stops improving.</p></div>
+<p class="note"><span class="bt">Beyond lectures</span> Attention over the KV cache reads each rider's own cache, so that part does not get cheaper per token with batching. This is one reason a smaller cache (GQA) helps speed as well as memory.</p>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">One linear layer, one decode step</h3>
+<div class="row"><button data-gpu="A" class="on">GPU A</button><button data-gpu="B">GPU B</button><button data-gpu="C">GPU C</button><label class="dl">Peak TFLOP/s<input type="number" id="bPeak" value="300" min="1" step="any"></label><label class="dl">TB/s<input type="number" id="bBw" value="1.5" min="0.01" step="any"></label><label class="dl">d<input type="number" id="bD" value="4096" min="16"></label></div>
+<label class="sl">Batch B<input type="range" id="bIn" min="0" max="3.61" step="0.01" value="0"><output id="bBO">1</output></label>
+<div class="row"><button data-b="1">Decode, 1 rider</button><button data-b="16">Decode, 16 riders</button><button data-b="2000">Prefill, 2,000-token prompt</button></div>
+<code class="eq w" id="bEq"></code>
+<div class="read"><div>math time<b id="bTc"></b></div><div>memory time<b id="bTm"></b></div><div>step time = the larger<b class="c" id="bT"></b></div><div>tokens/s<b class="t" id="bTps"></b></div><div>regime<b id="bBound"></b></div></div>
+<svg class="ch" id="bSvg1" role="img" aria-label="Throughput in tokens per second against batch size"></svg>
+<svg class="ch" id="bSvg2" role="img" aria-label="Time per step against batch size"></svg>
+<p class="mk">Teaching GPUs, not real products. One layer only; a full model repeats it for every layer.</p>
+</div>
+</div>
+</div></section>
+
+<!-- ======================= SPEC ======================= -->
+<section class="band" id="spec"><div class="in">
+<h2>Speculative decoding: let a small model guess, a big model check</h2>
+<p class="why"><b>Why it matters:</b> decoding is memory-bound, so one big-model pass over several tokens costs about the same time as a pass over one. That spare capacity can be used to check guesses.</p>
+<div class="two">
+<div>
+<p>The big model gives the replies you want, but each token costs a full memory-bound pass. A <b>draft model</b> (a much smaller model, quick on every token) writes a short run of guesses. The big model then checks them all at once.</p>
+<div class="flow" style="--n:5">
+<div class="st"><b>Draft</b>Small model writes γ tokens, one after another.</div>
+<div class="st"><b>Verify</b>Big model scores all γ + 1 positions in <b>one</b> forward pass.</div>
+<div class="st"><b>Accept</b>Keep the longest prefix where big model agrees with the draft.</div>
+<div class="st"><b>Fix</b>At the first disagreement, use the big model's own token. If all agree, take a bonus token.</div>
+<div class="st"><b>Repeat</b>Start the next round from the new end of the text.</div>
+</div>
+<ul>
+<li>γ (gamma) = how many tokens the draft proposes per round.</li>
+<li>Kept draft tokens = tokens before the first disagreement. Later draft tokens are thrown away even if they look fine, because they were written after a wrong token.</li>
+<li>Tokens produced in a round = kept + 1, so every round makes progress. All γ accepted gives γ + 1.</li>
+</ul>
+<p>One big-model pass checks all γ draft tokens at once, and that same pass also yields one extra token of its own (the correction at the first disagreement, or the bonus token if all agree). Speculative decoding is <b>lossless</b>. The accept rule (accept token x with probability min(1, p(x) ÷ q(x)), p = big model, q = draft; on rejection draw from the corrected remainder) makes the output follow the big model's own distribution exactly. In greedy form: accept while the draft token equals the big model's pick.</p>
+<p><b>Worked example.</b> γ = 6, big model first disagrees at draft token 4: kept = 4 − 1 = 3; the big model supplies one token; produced = 3 + 1 = 4 tokens for one big pass. If it had agreed with all 6: produced = 6 + 1 = 7.</p>
+</div>
+<div class="w tw">
+<h3 style="margin-top:0">One round</h3>
+<label class="sl">Draft length γ<input type="range" id="spG" min="1" max="8" step="1" value="6"><output id="spGO"></output></label>
+<label class="sl">First disagreement<input type="range" id="spR" min="1" max="7" step="1" value="4"><output id="spRO"></output></label>
+<p class="note">Slide the second control to the far right for "no disagreement".</p>
+<div id="spChips" style="margin:.6em 0"></div>
+<div class="read"><div>draft tokens kept<b class="t" id="spAcc"></b></div><div>tokens produced<b class="t" id="spProd"></b></div><div>forward passes<b id="spPass" style="font-size:16px"></b></div></div>
+<p>Text gains: <b id="spKept"></b></p>
+<code class="eq w" id="spEq"></code>
+<h3>On average</h3>
+<label class="sl">Agreement α<input type="range" id="spA" min="0.1" max="0.95" step="0.05" value="0.5"><output id="spAO"></output></label>
+<label class="sl">Draft cost c<input type="range" id="spC" min="0.01" max="0.5" step="0.01" value="0.1"><output id="spCO"></output></label>
+<div class="read"><div>tokens per big pass<b class="t" id="spE"></b></div><div>speed-up<b class="t" id="spSpeed"></b></div></div>
+<code class="eq w" id="spEq2"></code>
+<p class="note">α = chance each draft token agrees with the big model (independent per token). The tokens-per-pass formula (1 − α^(γ+1)) ÷ (1 − α) is from the course's interactive lesson L07, not the slides. <span class="bt">Beyond lectures</span> Speed-up ≈ E ÷ (γc + 1), where c = draft step time ÷ big step time (the speculative decoding paper).</p>
+<p class="mk">Teaching numbers, not measurements.</p>
+</div>
+</div>
+<div class="diff"><h4>The alternative: just use the small model</h4>
+<div class="sidebyside">
+<div><p><b class="bad">Small model alone.</b> Fast, but every token is the small model's own choice. Teaching example: "Bus 12 is 6 min early." The answer has changed, not just the speed.</p></div>
+<div><p><b class="good">Speculative.</b> Draft proposes, big model checks. Every token that ends up in the reply is one the big model agrees with, so the reply is what the big model would have written (exactly, in greedy decoding; with sampling, the same distribution): "Bus 12 is 8 min late." Speed-up comes from checking in parallel.</p></div>
+</div>
+<p><b>Why speculative wins:</b> the small model gives speed at the price of quality; speculative decoding gives most of the speed with the big model's quality.</p></div>
+<div class="diff"><h4>Looks alike: draft model vs a smaller final model</h4><p><b>Test:</b> whose tokens end up in the reply? A draft model only <i>proposes</i>; the big model decides, so the output is the big model's. A smaller final model <i>is</i> the output, so you get its quality. If the big model never looks at the tokens, it is not speculative decoding.</p></div>
+</div></section>
+
+<!-- ======================= ROUNDUP ======================= -->
+<section class="band" id="round"><div class="in">
+<h2>Roundup: where each trick acts</h2>
+<p class="why"><b>One request,</b> start to finish. Each lane shows what limits it and which tool helps.</p>
+<div class="scroll"><table class="stack" style="min-width:640px"><thead><tr><th>Step</th><th>What happens</th><th>Limited by</th><th>Tool that helps</th></tr></thead><tbody>
+<tr><td data-l="Step">1 Prefill</td><td data-l="What happens">Whole prompt in one pass (B = prompt length, big).</td><td data-l="Limited by" class="good">compute-bound</td><td data-l="Tool">Fills the KV cache with every prompt token's K and V.</td></tr>
+<tr><td data-l="Step">2 Decode</td><td data-l="What happens">One token per pass; reads all weights and the whole cache; adds one k, v.</td><td data-l="Limited by" class="bad">memory-bound</td><td data-l="Tool">KV cache (no recompute); GQA (smaller cache to read and store); batching (each weight read serves B riders); speculative decoding (several tokens checked per big pass).</td></tr>
+<tr><td data-l="Step">3 Memory budget</td><td data-l="What happens">Cache = 2 × L × d_model × b × T × B.</td><td data-l="Limited by">GPU memory</td><td data-l="Tool">GQA / MQA scale it to G ÷ H of its size; batch and context length scale it up.</td></tr>
+</tbody></table></div>
+<div class="flow" style="--n:4">
+<div class="st"><b>Prefill</b>compute-bound; builds the cache</div>
+<div class="st"><b>Decode step</b>memory-bound; read weights + cache; append k, v</div>
+<div class="st"><b>Batching</b>B riders share each weight read</div>
+<div class="st"><b>Speculative</b>one big pass verifies γ draft tokens</div>
+</div>
+<p class="note">Slide 66 of the lecture lists the wider toolbox. This page covers MQA/GQA, the KV cache, batching and speculative decoding. FlashAttention and PagedAttention are named on slide 68 but not taught here.</p>
+</div></section>
+
+<!-- ======================= CODE ======================= -->
+<section class="band" id="code"><div class="in">
+<h2>Code it</h2>
+<p class="why"><b>Where it comes from:</b> the lecture's slides 61 to 62 (GPT inference, attention with a KV cache). There is no graded assignment function for these; the names below are the lecture's pattern.</p>
+
+<h3>1. Generation loop: no cache, then with a cache</h3>
+<div class="codehead"><b>Pseudocode, no cache (loop version first)</b><button data-copy="c1">Copy</button></div>
+<pre id="c1">ids = prompt                               # (T,)       T tokens so far
+for step in range(n_new):
+    logits = model(ids)                    # (T, V)      V = vocabulary size; ALL T tokens re-run
+    next_id = argmax(logits[-1])           # ()          only the last row predicts the next token
+    ids = concat(ids, [next_id])           # (T+1,)</pre>
+<div class="codehead"><b>Pseudocode, with a cache (one layer shown, one head)</b><button data-copy="c2">Copy</button></div>
+<pre id="c2">K = [empty (0, d)] * L ; V = [empty (0, d)] * L      # per layer: (t, d), t grows
+x = embed(prompt)                                    # (P, d)    prefill: all prompt tokens at once
+for layer l:  x, K[l], V[l] = block(x, K[l], V[l])   # K[l], V[l]: (P, d)
+next_id = argmax(head(x[-1]))                        # ()
+for step in range(n_new - 1):
+    x = embed([next_id])                             # (1, d)    ONLY the newest token
+    for layer l:
+        q, k, v = x@Wq, x@Wk, x@Wv                   # (1, d) each
+        K[l] = concat(K[l], k)                       # (t, d)    append one row
+        V[l] = concat(V[l], v)                       # (t, d)
+        w = softmax(q @ K[l].T / sqrt(d))            # (1, t)    no mask: only past + self exist
+        x = w @ V[l]                                 # (1, d)    (then the rest of the block)
+    next_id = argmax(head(x[-1]))                    # ()</pre>
+<div class="codehead"><b>PyTorch</b><button data-copy="c3">Copy</button></div>
+<pre id="c3">@torch.no_grad()
+def generate(model, ids, n_new):                   # ids: (1, P) long
+    cache, x = None, ids                           # first call feeds the whole prompt
+    for _ in range(n_new):
+        logits, cache = model(x, cache)            # logits: (1, T_in, V)
+        nxt = logits[:, -1].argmax(-1, keepdim=True)   # (1, 1)
+        ids = torch.cat([ids, nxt], dim=1)         # (1, T+1)
+        x = nxt                                    # next call: only the new token
+    return ids
+
+def attn_step(x, Wq, Wk, Wv, cache):               # x: (B, 1, d)
+    q, k, v = x @ Wq, x @ Wk, x @ Wv               # (B, 1, d)
+    if cache is not None:
+        k = torch.cat([cache[0], k], dim=1)        # (B, t, d)
+        v = torch.cat([cache[1], v], dim=1)        # (B, t, d)
+    w = torch.softmax(q @ k.transpose(1, 2) / k.shape[-1] ** 0.5, dim=-1)   # (B, 1, t)
+    return w @ v, (k, v)                           # (B, 1, d), new cache</pre>
+<p class="note">Lecture slide 62's general version uses a mask built as <code>ones(T, past + T).tril(diagonal=past)</code>, so the same code handles prefill (T new tokens) and decode (T = 1). With T = 1 the mask is all ones. Multi-head attention does this per head, then joins the heads; the cache stores all heads. Cost per step: the cached version computes one new row of q, k, v; the no-cache version recomputes all T rows every step.</p>
+
+<h3>2. KV cache size</h3>
+<div class="codehead"><b>Python</b><button data-copy="c4">Copy</button></div>
+<pre id="c4">def kv_cache_bytes(layers, d_model, tokens, batch, bytes_per=2, kv_heads=None, heads=None):
+    per_token = 2 * layers * d_model * bytes_per          # 2 = K and V
+    if kv_heads is not None:                              # grouped-query: G of H heads kept
+        per_token = per_token * kv_heads // heads         # G / H of the full size
+    return per_token, per_token * tokens * batch          # (bytes per token, total bytes)
+
+per_tok, total = kv_cache_bytes(10, 1024, 1024, 2)       # per_tok = 40960
+print(total / 2**30)                                      # 0.078125 GiB</pre>
+
+<h3>3. Speculative decoding loop (greedy form)</h3>
+<div class="codehead"><b>Pseudocode</b><button data-copy="c5">Copy</button></div>
+<pre id="c5">def speculative_step(big, draft, ids, gamma):          # ids: (T,)
+    T = len(ids)
+    d = ids                                            # (T,)
+    for i in range(gamma):                             # gamma cheap draft passes
+        d = concat(d, [argmax(draft(d)[-1])])          # (T+i+1,)
+    logits = big(d)                                    # (T+gamma, V)   ONE big pass, all positions
+    big_pick = argmax(logits[T-1:], axis=-1)           # (gamma+1,)  big's own choice at each new position
+    n = 0
+    while n < gamma and d[T+n] == big_pick[n]:         # longest agreeing prefix
+        n += 1
+    # big_pick[n] = big's token at the first disagreement, or the bonus token if n == gamma
+    return concat(ids, d[T:T+n], [big_pick[n]])        # (T+n+1,)   n kept + 1</pre>
+<p class="note">With sampling instead of argmax, the check becomes: accept draft token x with probability min(1, p(x) ÷ q(x)) and on rejection draw from the corrected remainder (lecture, Leviathan et al. 2023).</p>
+</div></section>
+
+<!-- ======================= DRILLS ======================= -->
+<section class="band" id="drill"><div class="in">
+<h2>Drills</h2>
+<p class="why">Press New problem for fresh numbers. Type an answer, press Check, and read the worked solution.</p>
+<h3>KV cache size</h3><div class="drill" id="dA"></div>
+<h3>GPU spec, ridge point, memory- or compute-bound</h3><div class="drill" id="dB"></div>
+<h3>Speculative decoding round</h3><div class="drill" id="dC"></div>
+<h3>What is newly computed at a decode step?</h3><div class="drill" id="dD"></div>
+</div></section>
+
+<section class="band" id="exam"><div class="in">
+<h2>Try these from the exam</h2>
+<ul>
+<li>P2, P3, F12, F13: <code>Practice/Final_Exam_Practice_Questions/questions.md</code></li>
+<li>P6, F11, F12, F13: <code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code></li>
+</ul>
+</div></section>
+
+<script src="app.js"></script>
+</body>
+</html>

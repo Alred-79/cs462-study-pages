@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention and transformers</title>
+<meta name="claude:search" content="An interactive walk through attention and transformers for a deep-learning course: tokens as vectors, why attention replaced the RNN bottleneck, dot products, query key value, scaled dot-product attention with editable numbers, the causal mask, multi-head attention shapes, position encodings including sinusoidal and RoPE, and the transformer block. Includes code, drills for causal attention, RoPE and head shapes.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+input[type=text],input[type=number]{font:16px var(--mono);min-height:44px;padding:0 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;max-width:18em}
+input[type=number]{width:5em;max-width:5em;text-align:center;padding:0 4px}
+input[type=text].short{max-width:9em}
+.ng{display:grid;grid-template-columns:auto repeat(4,minmax(0,5em));gap:6px 8px;align-items:center;margin:.5em 0}
+.ng span{font:600 13px Inter,sans-serif;color:var(--mute)}
+.ng b{font:600 14px var(--mono)}
+.mat{border-collapse:collapse;width:auto;max-width:100%;margin:.4em 0 .8em;font:600 14px var(--mono)}
+.mat th,.mat td{border:1px solid var(--rule);padding:5px 9px;text-align:center;min-width:46px}
+.mat th{background:var(--card);font:600 12.5px Inter,sans-serif;color:var(--mute)}
+.mat td[data-p]{background:color-mix(in srgb,var(--teal) calc(6% + var(--p) * .42%),transparent)}
+.mat td.msk{background:var(--coralbg);color:var(--coral)}
+.mat td.seen{background:var(--tealbg);color:var(--teal);font:600 12px Inter,sans-serif}
+.mat td.rs{background:var(--card)}
+.mat td.rs.ok{color:var(--teal)}.mat td.rs.no{background:var(--coralbg);color:var(--coral)}
+.mat.wide td,.mat.wide th{white-space:nowrap}
+.mat.sm td,.mat.sm th{padding:3px 7px;font-size:13px}
+.hero table.hm{font-size:14px}
+.hero .mat th{background:#ffffff14;color:#cfe5e3;border-color:#ffffff26}
+.hero .mat td{border-color:#ffffff26;position:relative;background:#ffffff0d;color:#fff;padding-bottom:9px}
+.hero .mat td[data-p]::after{content:"";position:absolute;left:0;bottom:0;height:5px;width:calc(var(--p) * 1%);background:#fff}
+.hero .mat td.msk{background:#00000040;color:#ffb49f}
+.hero .mat tr.sel th,.hero .mat tr.sel td{background:#ffffff26}
+.hero .rowb{min-height:44px;border:0;border-radius:6px;padding:0 10px;font:600 14px var(--mono)}
+.hero .rowb.on{background:#fff;color:var(--hero)}
+.hero .bar{color:#e7f2f1}.hero .bar i{background:#fff}.hero .bar em{color:#fff}
+.hnote{font-size:14px;color:#cfe5e3;margin:.5em 0 0}
+.hero .note{color:#cfe5e3}
+.fades{display:flex;gap:4px;align-items:stretch;height:64px;margin:.3em 0 .8em}
+.fade{flex:1 1 0;min-width:0;position:relative;background:var(--card);border-radius:3px}
+.fade i{position:absolute;left:0;right:0;bottom:0;background:var(--teal);border-radius:3px;min-height:2px}
+.fade i.c{background:var(--coral)}
+.flow{list-style:none;display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:.8em 0;counter-reset:f;max-width:none}
+.flow li{flex:1 1 150px;background:var(--card);border-radius:10px;padding:10px 12px 10px 40px;position:relative;font-size:14.5px;counter-increment:f;margin:0;min-width:0}
+.flow li::before{content:counter(f);position:absolute;left:10px;top:10px;width:22px;height:22px;border-radius:50%;background:var(--teal);color:var(--bg);font:700 12px/22px Inter,sans-serif;text-align:center}
+.flow li code{display:block;margin-top:2px}
+.flow li:not(:last-child)::after{content:"\2192";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:16px;z-index:1;background:var(--bg);border-radius:50%;line-height:1;width:12px;text-align:center}
+@media(max-width:600px){.flow li:not(:last-child)::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-14px;transform:translateX(-50%)}}
+.steps{list-style:none;padding:0;margin:.4em 0;max-width:none;display:grid;gap:6px}
+.steps li{background:var(--card);border-radius:8px;padding:8px 12px;margin:0;border-left:4px solid var(--rule)}
+.steps li.act{border-left-color:var(--teal);background:var(--tealbg)}
+.steps li .shp{display:inline;font:600 14px var(--mono)}
+.steps li .nt{display:block;font-size:14px;color:var(--mute);margin-top:2px}
+.shp{font:600 15px var(--mono)}
+svg .box{fill:var(--card);stroke:var(--ink);stroke-width:1.2}
+svg .bx2{fill:var(--tealbg);stroke:var(--teal);stroke-width:1.5}
+svg .bx3{fill:var(--coralbg);stroke:var(--coral);stroke-width:1.5}
+svg text.sm{font-size:11.5px}
+svg text.mid{text-anchor:middle}
+svg .arr{stroke:var(--teal);stroke-width:3;fill:none}
+svg .arr2{stroke:var(--coral);stroke-width:3;fill:none}
+svg .axis{stroke:var(--rule);stroke-width:1.5}
+svg .hnd{fill:var(--bg);stroke:var(--ink);stroke-width:2.5;cursor:grab;touch-action:none}
+svg .hnd:focus-visible{outline:3px solid var(--ink)}
+.cwrap{position:relative;width:100%;max-width:420px}
+.cwrap svg{display:block;width:100%;height:auto;touch-action:none}
+.pdiv{width:100%;max-width:420px}
+.pdiv svg{display:block;width:100%;height:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:.5em 0}
+.row button.on{background:var(--ink);color:var(--bg)}
+.row button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hero .row button[aria-pressed=true]{background:#fff;color:var(--hero)}
+button:disabled{opacity:.45;cursor:default}
+.solution{background:var(--card);border-radius:10px;padding:10px 14px;margin:.6em 0;font-size:15px}
+.q-code{font:14.5px/1.5 var(--mono);background:var(--card);border-radius:8px;padding:10px 14px;margin:.4em 0}
+.fbk{min-height:2.2em;margin:.5em 0}
+.tok{display:inline-block;padding:2px 10px;border-radius:6px;background:var(--tealbg);color:var(--teal);font:600 14px var(--mono);margin:2px}
+.good{color:var(--teal)}.bad{color:var(--coral)}
+.mt0{margin-top:0}.mt12{margin-top:12px}.onhero{color:#fff}
+</style>
+</head>
+<body>
+<section class="band hero" id="top"><div class="in">
+<h1>Attention and transformers</h1>
+<p class="why"><b>Why this page:</b> the transit-app chatbot must answer "when is the next 40 bus". To do that, each word has to look at the other words and decide which ones matter. That looking is attention, and a stack of attention blocks is a transformer. P4, P5 and PC3(a) on the exams are all about this page.</p>
+<div class="hgrid">
+<div>
+<div class="row"><button type="button" id="hMask" aria-pressed="false">Causal mask: off</button></div>
+<p class="note">Each row is one word asking "who should I listen to?". The bar under each number is the weight (full cell width = 1). Click a row name to see it in detail.</p>
+<div class="scroll" id="hMat"></div>
+</div>
+<div>
+<h3 class="mt0 onhero">One row in detail</h3>
+<div id="hRow"></div>
+</div>
+</div>
+<p class="note mt12">Teaching numbers, not course data. Each word is a 2-number vector, and the weights are softmax(x·xᵀ / √2).</p>
+</div></section>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#tokens">Tokens as vectors</a><a href="#before">Before attention</a><a href="#dot">Dot product</a><a href="#qkv">Query, key, value</a><a href="#attn">Scaled attention</a><a href="#mask">Masks</a><a href="#heads">Multi-head</a><a href="#pos">Position and RoPE</a><a href="#block">The block</a><a href="#code">Code it</a><a href="#alike">Looks alike</a><a href="#drills">Drills</a><a href="#exam">Exam practice</a>
+</nav>
+
+<!-- TOKENS -->
+<section class="band" id="tokens"><div class="in">
+<h2>A sentence is a list of vectors</h2>
+<p class="why"><b>Use case:</b> the chatbot reads <span class="tok">when</span><span class="tok">is</span><span class="tok">the</span><span class="tok">next</span><span class="tok">40</span><span class="tok">bus</span>. A network only does arithmetic, so every word first becomes a list of numbers. After that, a sentence is just a stack of number-lists, and everything on this page operates on that stack.</p>
+<div class="two">
+<div>
+<h3>From text to a tensor X</h3>
+<ol class="flow">
+<li><b>Split into tokens</b>6 pieces here (real tokenizers may cut words into sub-words).</li>
+<li><b>Look up an id</b>each token has a whole-number id, e.g. bus = 4821.</li>
+<li><b>Look up a vector</b>row id of a table with <code>vocab × d</code> numbers (nn.Embedding).</li>
+<li><b>Stack them</b>X has shape <code>(T, d)</code>; a batch adds B in front.</li>
+</ol>
+<table class="stack"><thead><tr><th>token</th><th class="n">id</th><th>embedding (d = 4)</th></tr></thead><tbody>
+<tr><td data-l="token">when</td><td class="n" data-l="id">912</td><td data-l="embedding"><code>[0.3, 1.0, −0.2, 0.5]</code></td></tr>
+<tr><td data-l="token">is</td><td class="n" data-l="id">17</td><td data-l="embedding"><code>[0.1, 1.1, 0.0, 0.4]</code></td></tr>
+<tr><td data-l="token">40</td><td class="n" data-l="id">3306</td><td data-l="embedding"><code>[1.4, 0.1, 0.9, −0.3]</code></td></tr>
+<tr><td data-l="token">bus</td><td class="n" data-l="id">4821</td><td data-l="embedding"><code>[1.6, 0.0, 0.8, −0.1]</code></td></tr>
+</tbody></table>
+<p class="note">Teaching numbers, not course data. The table is learned during training; words used in similar ways end up with similar rows.</p>
+<code class="eq">X.shape = (B, T, d)
+          B = sentences in the batch
+          T = tokens per sentence
+          d = numbers per token (model width)
+X[b, t]  = the vector of token t in sentence b</code>
+<div class="diff"><h4>Looks alike: embedding vs one-hot</h4><p>A one-hot vector has one 1 and vocab−1 zeros (50,000 wide). An embedding is a short dense row (d = 64 in A3) found by lookup. Same information about which word, but the embedding can also place similar words close together. Test: one-hot cannot say "bus" is near "tram".</p></div>
+</div>
+<div class="w">
+<h3 class="mt0">Try: the shape of a batch</h3>
+<label class="sl">Batch B<input type="range" id="tB" min="1" max="8" value="2"><output id="tBO">2</output></label>
+<label class="sl">Tokens T<input type="range" id="tT" min="1" max="12" value="6"><output id="tTO">6</output></label>
+<label class="sl">Width d<input type="range" id="tD" min="2" max="64" value="8"><output id="tDO">8</output></label>
+<div class="read" id="tShape"></div>
+<h3>On-ramp 1: the matrix multiply shape rule</h3>
+<p>Everything below uses <code>(a, b) @ (b, c) = (a, c)</code>: the inner sizes must match and vanish, the outer sizes remain. A token vector <code>(1, d)</code> times a weight <code>(d, d')</code> gives <code>(1, d')</code>. A whole sentence <code>(T, d) @ (d, d')</code> gives <code>(T, d')</code>: every token goes through the same weights, in one multiplication.</p>
+<h3>On-ramp 2: softmax, from scores to weights</h3>
+<p>Softmax turns any list of scores into positive weights that sum to 1: weight = e<sup>score</sup> ÷ (sum of all e<sup>score</sup>). Edit the scores. Then set one to −∞: e<sup>−∞</sup> = 0, so that entry gets exactly 0 and the others share the whole 1.</p>
+<div class="row"><label>score 1 <input type="number" id="sz0" value="2" step="0.5"></label><label>score 2 <input type="number" id="sz1" value="1" step="0.5"></label><label>score 3 <input type="number" id="sz2" value="0" step="0.5"></label></div>
+<div class="row"><button type="button" id="sInf" aria-pressed="false">Set third score to −∞</button></div>
+<div id="sOut"></div>
+</div>
+</div>
+</div></section>
+
+<!-- BEFORE -->
+<section class="band" id="before"><div class="in">
+<h2>Before attention: one word at a time, one small box</h2>
+<p class="why"><b>Use case:</b> by the time the chatbot reaches "bus" in "when is the next 40 bus", it must still remember "when". The older design, a recurrent network (RNN), reads left to right and keeps a single running summary vector. Everything it knows about the sentence so far has to fit in that one vector.</p>
+<div class="two">
+<div>
+<h3>How an RNN reads</h3>
+<svg class="ch" viewBox="0 0 440 150" role="img" aria-label="A chain of boxes: each word enters a box, which passes a hidden vector h to the next box; the last h is the only thing handed to the answer">
+<g>
+<text class="lab sm" x="4" y="14">1. Read one word, update the summary h, pass h on</text>
+<rect class="box" x="10" y="40" width="50" height="34" rx="6"/><text class="mid sm" x="35" y="61">when</text>
+<rect class="box" x="82" y="40" width="50" height="34" rx="6"/><text class="mid sm" x="107" y="61">is</text>
+<rect class="box" x="154" y="40" width="50" height="34" rx="6"/><text class="mid sm" x="179" y="61">the</text>
+<rect class="box" x="226" y="40" width="50" height="34" rx="6"/><text class="mid sm" x="251" y="61">next</text>
+<rect class="box" x="298" y="40" width="50" height="34" rx="6"/><text class="mid sm" x="323" y="61">40</text>
+<rect class="box" x="370" y="40" width="60" height="34" rx="6"/><text class="mid sm" x="400" y="61">bus</text>
+<path d="M60 57 L82 57 M132 57 L154 57 M204 57 L226 57 M276 57 L298 57 M348 57 L370 57" stroke="var(--teal)" stroke-width="2.5" fill="none"/>
+<text class="mid sm" x="71" y="50">h</text><text class="mid sm" x="143" y="50">h</text><text class="mid sm" x="215" y="50">h</text><text class="mid sm" x="287" y="50">h</text><text class="mid sm" x="359" y="50">h</text>
+<path d="M400 74 L400 100" stroke="var(--coral)" stroke-width="3" fill="none"/>
+<rect class="bx3" x="300" y="100" width="130" height="34" rx="6"/><text class="mid sm" x="365" y="121">2. One vector h (8 numbers)</text>
+<text class="sm" x="10" y="121">The answer sees only this one vector.</text>
+</g>
+</svg>
+<ol class="flow">
+<li><b>Sequential</b>word 6 cannot start until word 5 is done, so no parallel work over the sentence.</li>
+<li><b>Bottleneck</b>the whole sentence is squeezed into one fixed-size h, long or short.</li>
+<li><b>Fading</b>information about early words is multiplied through many steps, and shrinks.</li>
+</ol>
+<h3>One glance at the LSTM (not tested in depth)</h3>
+<svg class="ch" viewBox="0 0 440 130" role="img" aria-label="An LSTM cell: a memory cell line with a forget gate, an input gate and an output gate">
+<g>
+<rect class="bx2" x="20" y="44" width="400" height="28" rx="6"/><text class="mid sm" x="220" y="63">memory cell c (a long, protected lane)</text>
+<rect class="box" x="70" y="88" width="90" height="30" rx="6"/><text class="mid sm" x="115" y="107">forget gate</text><path d="M115 88 L115 72" stroke="var(--coral)" stroke-width="2.5" fill="none"/>
+<rect class="box" x="175" y="88" width="90" height="30" rx="6"/><text class="mid sm" x="220" y="107">input gate</text><path d="M220 88 L220 72" stroke="var(--teal)" stroke-width="2.5" fill="none"/>
+<rect class="box" x="280" y="88" width="90" height="30" rx="6"/><text class="mid sm" x="325" y="107">output gate</text><path d="M325 72 L325 88" stroke="var(--teal)" stroke-width="2.5" fill="none"/>
+<text class="sm" x="20" y="22">Not tested in depth. Three gates (numbers between 0 and 1) decide what to erase,</text><text class="sm" x="20" y="36">what to write and what to show. They slow the fading but do not remove the bottleneck.</text>
+</g>
+</svg>
+</div>
+<div class="w">
+<h3 class="mt0">Try: how much of word 1 survives?</h3>
+<label class="sl">Sentence length N<input type="range" id="bN" min="2" max="24" value="12"><output id="bNO">12</output></label>
+<label class="sl">Keep-factor per step<input type="range" id="bR" min="50" max="100" value="80"><output id="bRO">0.80</output></label>
+<div id="bBars"></div>
+<div class="read" id="bRead"></div>
+<p class="note">Illustration: each step multiplies the old memory by a keep-factor below 1 (this is the vanishing-gradient story from the RNN lecture, seen from the memory side). Teaching numbers, not course data.</p>
+<table class="stack"><thead><tr><th>Question</th><th>RNN</th><th>Attention</th></tr></thead><tbody>
+<tr><td data-l="Question">Does "bus" see "when"?</td><td data-l="RNN">only through the chain of summaries</td><td data-l="Attention"><b class="good">directly, one step</b></td></tr>
+<tr><td data-l="Question">Memory of the sentence</td><td data-l="RNN">one fixed vector</td><td data-l="Attention"><b class="good">one vector per token (T of them)</b></td></tr>
+<tr><td data-l="Question">Work over the sentence</td><td data-l="RNN">T steps in a row</td><td data-l="Attention"><b class="good">all tokens in parallel (matrix multiply)</b></td></tr>
+<tr><td data-l="Question">Cost</td><td data-l="RNN">T steps</td><td data-l="Attention">T×T score entries (grows fast for long text)</td></tr>
+</tbody></table>
+<div class="diff good"><h4>Why attention wins</h4><p>Two reasons: every token looks <b>directly</b> at every other token (no fading, no single bottleneck), and all tokens are processed at once as matrix multiplies, which GPUs do very fast.</p></div>
+</div>
+</div>
+</div></section>
+
+<!-- DOT -->
+<section class="band" id="dot"><div class="in">
+<h2>The dot product measures "pointing the same way"</h2>
+<p class="why"><b>Use case:</b> attention must score "how relevant is word j to word i". The cheapest score that works on vectors is the dot product: multiply entries pairwise, then add. It is big when two vectors point the same way, zero when they are perpendicular, negative when opposite.</p>
+<div class="two">
+<div>
+<h3>Rules</h3>
+<code class="eq">a·b = a₁b₁ + a₂b₂ + …         (one number out)
+a·b = |a| |b| cos(angle between them)</code>
+<ul>
+<li>Same direction: cos = 1, score is largest for those lengths.</li>
+<li>Perpendicular: cos = 0, score = 0 ("unrelated").</li>
+<li>Opposite: cos = −1, score is negative.</li>
+</ul>
+<h3>Worked example</h3>
+<ol>
+<li>a = (2, 1), b = (1, 2): 2·1 + 1·2 = <b>4</b>, leaning the same way.</li>
+<li>a = (2, 1), b = (−1, 2): 2·(−1) + 1·2 = <b>0</b>, perpendicular.</li>
+<li>a = (2, 1), b = (−2, −1): 2·(−2) + 1·(−1) = <b>−5</b>, opposite.</li>
+</ol>
+<div class="diff"><h4>Looks alike: dot product vs cosine similarity</h4><p>The dot product also grows with the lengths of the vectors; cosine divides the lengths out. Attention uses the plain dot product. (The √d_k scaling later is a separate fix: it divides every score by the same number, because scores grow with the vector width.)</p></div>
+</div>
+<div class="w">
+<h3 class="mt0">Try: drag the two arrows</h3>
+<div class="cwrap"><svg id="dotSvg" viewBox="0 0 320 320" role="img" aria-label="Two draggable arrows from the centre; their dot product is shown below">
+<line class="axis" x1="10" y1="160" x2="310" y2="160"/><line class="axis" x1="160" y1="10" x2="160" y2="310"/>
+<line id="dotA" x1="160" y1="160" x2="260" y2="110" class="arr" stroke-linecap="round"/>
+<line id="dotB" x1="160" y1="160" x2="210" y2="60" class="arr2" stroke-linecap="round"/>
+<circle id="dotHa" class="hnd" cx="260" cy="110" r="14" tabindex="0" aria-label="Drag arrow a"/>
+<circle id="dotHb" class="hnd" cx="210" cy="60" r="14" tabindex="0" aria-label="Drag arrow b"/>
+<text class="sm" x="266" y="104">a</text><text class="sm" x="216" y="54">b</text>
+</svg></div>
+<label class="sl">Direction of b<input type="range" id="dotAng" min="0" max="359" value="63"><output id="dotAngO">degrees</output></label>
+<div class="row"><button type="button" id="dSame">Same direction</button><button type="button" id="dPerp">Perpendicular</button><button type="button" id="dOpp">Opposite</button></div>
+<div class="read" id="dotRead"></div>
+<p class="fbk"><b id="dotVerdict"></b></p>
+</div>
+</div>
+</div></section>
+
+<!-- QKV -->
+<section class="band" id="qkv"><div class="in">
+<h2>Query, key, value: three views of every word</h2>
+<p class="why"><b>Use case:</b> in "when is the next 40 bus", the word "next" should look for a number (which route?) and then read what it means. Searching and reading are different jobs, so each word gets three separate vectors, one for each job.</p>
+<div class="two">
+<div>
+<h3>The library analogy</h3>
+<ol class="flow">
+<li><b>Query</b>what I am looking for (the sticky note in my hand).</li>
+<li><b>Key</b>the label on each book's spine. I compare my query with every label.</li>
+<li><b>Value</b>the content inside the book. I read the books I matched, mixing them by how well they matched.</li>
+</ol>
+<code class="eq">q = x W_q     (1, d) @ (d, d_k) = (1, d_k)
+k = x W_k     (1, d) @ (d, d_k) = (1, d_k)
+v = x W_v     (1, d) @ (d, d_v) = (1, d_v)
+
+whole sentence:   Q = X W_q  (T, d_k)   K = X W_k  (T, d_k)   V = X W_v  (T, d_v)</code>
+<p>The same word vector x goes through three different learned matrices. The matrices are the only things training changes here. Querying and labelling use the same space (d_k) so that q·k makes sense; the value can have its own width.</p>
+<h3>Worked example</h3>
+<p>x = (1, 2), W_q = [[1,0],[1,1]], W_k = [[0,1],[1,0]], W_v = [[2,0],[0,1]]. Row-vector times matrix: each result entry is x dotted with a column of W.</p>
+<ol>
+<li>q = (1·1 + 2·1, 1·0 + 2·1) = <b>(3, 2)</b></li>
+<li>k = (1·0 + 2·1, 1·1 + 2·0) = <b>(2, 1)</b></li>
+<li>v = (1·2 + 2·0, 1·0 + 2·1) = <b>(2, 2)</b></li>
+</ol>
+<div class="diff"><h4>Looks alike: the key k vs the k in kNN</h4><p>The key is a <b>vector</b> (the label on a book). The k in k-nearest-neighbours is a <b>count</b> (how many neighbours vote). Also d_k, the key width, is a third thing: a size. Test: if it holds numbers per token it is the key; if it says "how many", it is kNN.</p></div>
+</div>
+<div class="w">
+<h3 class="mt0">Try: one word, three vectors</h3>
+<label class="sl">x₁<input type="range" id="qx1" min="-3" max="3" step="0.5" value="1"><output id="qx1O">1.0</output></label>
+<label class="sl">x₂<input type="range" id="qx2" min="-3" max="3" step="0.5" value="2"><output id="qx2O">2.0</output></label>
+<div id="qOut"></div>
+<svg class="ch" viewBox="0 0 400 120" role="img" aria-label="X goes through three weight matrices to give Q, K and V">
+<g>
+<rect class="bx2" x="10" y="40" width="70" height="40" rx="6"/><text class="mid sm" x="45" y="64">X (T, d)</text>
+<path d="M80 50 L140 24 M80 60 L140 60 M80 70 L140 96" stroke="var(--mute)" stroke-width="2" fill="none"/>
+<rect class="box" x="140" y="8" width="90" height="32" rx="6"/><text class="mid sm" x="185" y="28">× W_q</text>
+<rect class="box" x="140" y="44" width="90" height="32" rx="6"/><text class="mid sm" x="185" y="64">× W_k</text>
+<rect class="box" x="140" y="80" width="90" height="32" rx="6"/><text class="mid sm" x="185" y="100">× W_v</text>
+<rect class="bx3" x="260" y="8" width="130" height="32" rx="6"/><text class="mid sm" x="325" y="28">Q (T, d_k) searching</text>
+<rect class="bx3" x="260" y="44" width="130" height="32" rx="6"/><text class="mid sm" x="325" y="64">K (T, d_k) labels</text>
+<rect class="bx3" x="260" y="80" width="130" height="32" rx="6"/><text class="mid sm" x="325" y="100">V (T, d_v) content</text>
+</g>
+</svg>
+</div>
+</div>
+</div></section>
+
+<!-- ATTN -->
+<section class="band" id="attn"><div class="in">
+<h2>Scaled dot-product attention, step by step</h2>
+<p class="why"><b>Use case:</b> the word "next" holds a query. It compares that query with the key of every word, turns the scores into weights that sum to 1, and takes a weighted average of the values. The result is a new vector for "next" that has absorbed information from the words it found relevant ("40", "bus").</p>
+<div class="two">
+<div>
+<h3>The five steps</h3>
+<p><code>Kᵀ</code> is K transposed: rows and columns swapped, so a (T, d_k) matrix becomes (d_k, T). Then <code>Q Kᵀ</code> puts the dot product of every query row with every key row into one (T, T) table.</p>
+<ol class="flow">
+<li><b>Scores</b><code>S = Q Kᵀ</code> shape (T, T); entry (i, j) = q<sub>i</sub>·k<sub>j</sub></li>
+<li><b>Scale</b><code>S / √d_k</code> keeps scores from growing with the width</li>
+<li><b>Mask</b>future entries → −∞ (causal mask in decoder self-attention; padding mask everywhere)</li>
+<li><b>Softmax</b>each row → weights A, rows sum to 1</li>
+<li><b>Mix</b><code>O = A V</code> shape (T, d_v)</li>
+</ol>
+<code class="eq">Attention(Q, K, V) = softmax( Q Kᵀ / √d_k + mask ) V
+
+shapes:  Q (T, d_k)   K (T, d_k)   V (T, d_v)
+         Q Kᵀ (T, T)   A (T, T)   O = A V (T, d_v)</code>
+<h3>Worked example (scalars, d_k = 1)</h3>
+<p>q = [2, 1, 1], k = [0, 1, 2], v = [2, 4, 1], causal mask, e⁰ = 1, e¹ ≈ 2.7, e² ≈ 7.</p>
+<ol>
+<li>Scores q<sub>i</sub>k<sub>j</sub>: row 1 = [0, 2, 4], row 2 = [0, 1, 2], row 3 = [0, 1, 2]. Dividing by √1 changes nothing.</li>
+<li>Mask: row 1 = [0, −∞, −∞], row 2 = [0, 1, −∞], row 3 = [0, 1, 2].</li>
+<li>Row 1: one visible key, weight [1, 0, 0], output v₁ = <b>2</b>.</li>
+<li>Row 2: e⁰ = 1, e¹ = 2.7, sum 3.7; weights [0.27, 0.73, 0]; output 0.27·2 + 0.73·4 = <b>3.46</b>.</li>
+<li>Row 3: 1, 2.7, 7, sum 10.7; weights [0.09, 0.25, 0.65]; output (1·2 + 2.7·4 + 7·1) ÷ 10.7 = 19.8 ÷ 10.7 ≈ <b>1.85</b>.</li>
+<li>Turn the mask off in the demo on the right and watch rows 1 and 2 change: they start mixing in values from words to their right. That is exactly what generation must not do.</li>
+</ol>
+<p class="note">Teaching numbers, not course data. The course uses e² ≈ 7 for hand calculation; exact e¹ = 2.718 and e² = 7.389 change row 3 to 1.82 instead of 1.85.</p>
+</div>
+<div class="w">
+<h3 class="mt0">Try: edit q, k, v and watch every number</h3>
+<p class="note">Four tokens, one number each (d_k = 1). Edit any box.</p>
+<div class="ng"><span></span><span>the</span><span>40</span><span>bus</span><span>late</span>
+<b>q</b><input type="number" id="aq0" step="0.5" aria-label="q of token 1"><input type="number" id="aq1" step="0.5" aria-label="q of token 2"><input type="number" id="aq2" step="0.5" aria-label="q of token 3"><input type="number" id="aq3" step="0.5" aria-label="q of token 4">
+<b>k</b><input type="number" id="ak0" step="0.5" aria-label="k of token 1"><input type="number" id="ak1" step="0.5" aria-label="k of token 2"><input type="number" id="ak2" step="0.5" aria-label="k of token 3"><input type="number" id="ak3" step="0.5" aria-label="k of token 4">
+<b>v</b><input type="number" id="av0" step="0.5" aria-label="v of token 1"><input type="number" id="av1" step="0.5" aria-label="v of token 2"><input type="number" id="av2" step="0.5" aria-label="v of token 3"><input type="number" id="av3" step="0.5" aria-label="v of token 4"></div>
+<div class="row"><button type="button" id="aMask" aria-pressed="true">Causal mask: on</button><button type="button" id="aBack">Back</button><button type="button" id="aNext">Next step</button><span id="aStage" class="note" aria-live="polite"></span></div>
+<div class="row"><button type="button" id="aReset">Reset numbers</button><button type="button" id="aRand">Random numbers</button><span class="note">Row for detail:</span><span id="aRows" class="row"></span></div>
+<div id="aOut"></div>
+</div>
+</div>
+
+<h3>Alternative 1: skip the √d_k scaling</h3>
+<p>If q and k each have d independent entries of size about 1, the dot product is a sum of d terms and its typical size grows like √d. Large scores make softmax almost one-hot, and a one-hot softmax passes almost no gradient to the other keys. Dividing by √d_k puts the scores back at size about 1.</p>
+<div class="two">
+<div>
+<label class="sl">Width d_k<input type="range" id="scD" min="0" max="5" step="1" value="3"><output id="scDO">64</output></label>
+<div class="row"><button type="button" id="scRe">New random vectors</button></div>
+<div class="diff good"><h4>Why the standard choice wins</h4><p>With scaling, the weights stay spread out whatever d_k is, so every key can still receive gradient. Without it, the weight piles onto one key as d_k grows.</p></div>
+</div>
+<div id="scOut"></div>
+</div>
+<p class="note">Teaching numbers, not course data: vectors are random normal numbers, redrawn with the button.</p>
+
+<h3>Alternative 2: additive (MLP) attention</h3>
+<p>The first attention papers scored a query and a key with a small network instead of a dot product. Assignment 3 has both: <code>MLPAttention</code> and <code>DotProductAttention</code>.</p>
+<div class="two">
+<div>
+<svg class="ch" viewBox="0 0 440 190" role="img" aria-label="Two score computations side by side: MLP attention runs a network on every query-key pair; dot-product attention is one matrix multiply">
+<g>
+<text class="lab sm" x="6" y="14">MLP (additive) score</text>
+<rect class="box" x="6" y="24" width="60" height="26" rx="5"/><text class="mid sm" x="36" y="41">q (d_q)</text>
+<rect class="box" x="6" y="58" width="60" height="26" rx="5"/><text class="mid sm" x="36" y="75">k (d_k)</text>
+<path d="M66 37 L94 54 M66 71 L94 62" stroke="var(--mute)" stroke-width="2" fill="none"/>
+<rect class="bx3" x="94" y="38" width="130" height="32" rx="5"/><text class="mid sm" x="159" y="58">W_q q + W_k k → tanh</text>
+<path d="M224 54 L246 54" stroke="var(--mute)" stroke-width="2" fill="none"/>
+<rect class="box" x="246" y="38" width="90" height="32" rx="5"/><text class="mid sm" x="291" y="58">× uᵀ → score</text>
+<text class="sm" x="6" y="108">Run once for every pair (i, j): T·T small networks.</text>
+<text class="lab sm" x="6" y="136">Dot-product score</text>
+<rect class="bx2" x="6" y="146" width="200" height="30" rx="5"/><text class="mid sm" x="106" y="166">S = Q Kᵀ  (one matrix multiply)</text>
+<text class="sm" x="220" y="166">No extra weights, all pairs at once.</text>
+</g>
+</svg>
+<div class="diff good"><h4>Why the standard choice wins</h4><p>Dot-product attention is a single matrix multiply, which GPUs run very fast, and needs no extra parameters or per-pair network. MLP attention builds a hidden tensor for every query-key pair, so it is slower and uses more memory. It can score vectors of different widths (A3 <code>MLPAttention(d_v, d_k, d_q)</code>); dot-product needs q and k to share a width.</p></div>
+</div>
+<div class="w">
+<label class="sl">Sequence length T<input type="range" id="mlT" min="0" max="3" step="1" value="1"><output id="mlTO">256</output></label>
+<div id="mlOut"></div>
+<p class="note">Counts one head, one sentence, hidden width 64 for the MLP version. Teaching numbers, not course data.</p>
+</div>
+</div>
+<div class="diff"><h4>Looks alike: self-attention vs cross-attention</h4><p>Self-attention: Q, K and V all come from the <b>same</b> sequence (a sentence looks at itself). Cross-attention: Q comes from one sequence (the decoder) and K, V from another (the encoder output). Same formula, different sources. Test: ask where K and V come from.</p></div>
+</div></section>
+
+<!-- MASK -->
+<section class="band" id="mask"><div class="in">
+<h2>Masks: hiding what must not be seen</h2>
+<p class="why"><b>Use case:</b> the chatbot writes its answer one word at a time: "the next 40 bus leaves at ...". While training it, we show the whole answer at once for speed. If "the" could read the later words, it would just copy them and learn nothing. The <b>causal mask</b> hides every token to the right.</p>
+<div class="two">
+<div>
+<h3>The triangle</h3>
+<div class="scroll" id="mkTri"></div>
+<p class="note">Row = the word asking, column = the word it may read. Everything above the diagonal is hidden.</p>
+<h3>Minimum rules</h3>
+<ol class="flow">
+<li><b>Build</b>set entries with j &gt; i to −∞ in the (T, T) score matrix.</li>
+<li><b>Then softmax</b>e<sup>−∞</sup> = 0, so those weights are exactly 0.</li>
+<li><b>Rows still sum to 1</b>softmax renormalises over the visible entries.</li>
+</ol>
+<code class="eq">row i (after mask) = [s_i0, s_i1, ..., s_ii, −∞, ..., −∞]
+weight_ij = e^s_ij / (e^s_i0 + ... + e^s_ii)    for j ≤ i
+weight_ij = 0                                       for j &gt; i</code>
+<p>Code detail: a real implementation fills with a very negative number such as −1e7 instead of the exact −∞, with the same effect after softmax.</p>
+<div class="diff"><h4>Looks alike: causal mask vs padding mask</h4><p>Causal mask: hides <b>future</b> tokens, same triangle for every sentence. Padding mask: hides <b>filler</b> tokens added to make a batch rectangular, different for every sentence. Test: causal depends on position, padding depends on length. A decoder uses both together.</p></div>
+<div class="diff"><h4>Looks alike: masking vs dropout</h4><p>Both set things to zero, but a mask is <b>fixed and required</b> (same at train and test time, it defines what the model may see). Dropout is <b>random and only in training</b> (it regularises). Test: would you keep it when the model answers a real user? Mask yes, dropout no.</p></div>
+</div>
+<div class="w">
+<h3 class="mt0">Try: three ways to hide the future</h3>
+<div class="row" id="mkModes" role="group" aria-label="Masking method"><button type="button" data-mode="correct" aria-pressed="true">−∞ before softmax</button><button type="button" data-mode="after" aria-pressed="false">Zero after softmax</button><button type="button" data-mode="none" aria-pressed="false">No mask</button></div>
+<label class="sl">Value of the LAST token<input type="range" id="mkV" min="-8" max="8" step="1" value="3"><output id="mkVO">3</output></label>
+<div id="mkOut"></div>
+<div class="diff bad"><h4>The alternative that fails: zero after softmax</h4><p>Softmax already spread weight 1 across all four entries, including the future ones. Zeroing the future weights afterwards leaves rows summing to less than 1 (see the red row sums), and the first rows were also computed with the future scores in the denominator. The right order is: mask first, then softmax.</p></div>
+<p class="note">Teaching numbers, not course data (scores are fixed so you can compare modes).</p>
+</div>
+</div>
+<h3>Padding masks: <code>masked_softmax</code> with valid lengths</h3>
+<p>A batch of sentences of different lengths is padded to the same T. Keys at padded positions are filler and must receive weight 0. Assignment 3 does this with a <code>valid_length</code> per sentence: positions ≥ valid_length are filled with a very negative number before softmax. A causal mask is the same trick with a different valid length for every row: row i may see the first i + 1 keys (valid_length = 1, 2, 3, ...).</p>
+<div class="two">
+<div>
+<label class="sl">valid_length<input type="range" id="padV" min="1" max="5" step="1" value="3"><output id="padVO">3</output></label>
+<div id="padOut"></div>
+</div>
+<div class="diff"><h4>Row by row</h4><p>One sentence, one query, five keys. With valid_length = 3 the last two keys are padding. Their scores become −1e7, their weights become 0 and the first three share the 1. Move the slider to 5 and nothing is hidden.</p></div>
+</div>
+</div></section>
+
+<!-- HEADS -->
+<section class="band" id="heads"><div class="in">
+<h2>Multi-head attention: several views at once</h2>
+<p class="why"><b>Use case:</b> in "when is the next 40 bus", "bus" needs to know both <i>which route</i> (40) and <i>when</i>. One attention pattern is one set of weights, so it can only mix one blend. With h heads, each head learns its own pattern, and the results are joined.</p>
+<div class="two">
+<div>
+<h3>Steps with shapes</h3>
+<ol class="flow">
+<li><b>Project</b>Q, K, V = X W (each (B, T, d) in the paper's convention, where h·d_k = d).</li>
+<li><b>Split</b>cut d into h heads of d/h: (B, T, h, d/h).</li>
+<li><b>Move heads next to B</b>transpose to (B, h, T, d/h).</li>
+<li><b>Attend per head</b>scores (B, h, T, T).</li>
+<li><b>Glue and project</b>transpose back, reshape to (B, T, d), apply W_o.</li>
+</ol>
+<code class="eq">d_k = d / h        (width of one head; the √ uses this)
+parameters = W_q + W_k + W_v + W_o = 4 d²   (paper convention, weights only;
+                                              nn.Linear also has biases by default, +4d)</code>
+<p>Splitting d among heads costs the same parameters as one big head. A different relation per head is the gain: one can track "which route", another "which time", another word order.</p>
+<div class="diff"><h4>Looks alike: d and d_k</h4><p>d is the model width (all heads together). d_k is one head's width, d / h. Scores divide by √d_k, not √d. Test: the head count times d_k must equal d.</p></div>
+<div class="diff bad"><h4>Looks alike: A3's <code>dk</code> is not the paper's d_k</h4><p>The paper (and this page) use d_k for <b>one head's</b> width, d / h. In A3, <code>MultiHeadAttention(d_model, dk, num_heads)</code> takes <code>dk</code> as the <b>total</b> projected width of all heads together; each head is <code>dk / num_heads</code> wide, and the scale is √(dk / num_heads). The test cell <code>MultiHeadAttention(5, 90, 9)</code> means d_model = 5, dk = 90 = 9 × 10, so each head is 10 wide.</p></div>
+<h4>A3 shape trace: (2, 4, 5) with d_model = 5, dk = 90, h = 9</h4>
+<div class="scroll"><table class="mat wide"><thead><tr><th>step</th><th>shape</th></tr></thead><tbody>
+<tr><th>X (B, T, d_model)</th><td>(2, 4, 5)</td></tr>
+<tr><th>W_q, W_k, W_v = Linear(5, 90)</th><td>(2, 4, 90)</td></tr>
+<tr><th>split into 9 heads of 10</th><td>(2, 4, 9, 10), then (2, 9, 4, 10)</td></tr>
+<tr><th>fold heads into the batch axis</th><td>(18, 4, 10)</td></tr>
+<tr><th>scores, scale √10</th><td>(18, 4, 4)</td></tr>
+<tr><th>A V</th><td>(18, 4, 10)</td></tr>
+<tr><th>unfold and merge heads</th><td>(2, 9, 4, 10), (2, 4, 9, 10), (2, 4, 90)</td></tr>
+<tr><th>W_o = Linear(90, 5)</th><td>(2, 4, 5)</td></tr>
+</tbody></table></div>
+<p class="note">A3 note: a common solution folds the heads into the batch axis (shape (B·h, T, d/h)) so it can reuse the single-head <code>DotProductAttention</code>, and repeats each valid_length h times. The number of numbers is the same as the (B, h, T, d/h) picture.</p>
+</div>
+<div class="w">
+<h3 class="mt0">Try: trace the shapes</h3>
+<label class="sl">Batch B<input type="range" id="mhB" min="1" max="8" value="2"><output id="mhBO">2</output></label>
+<label class="sl">Tokens T<input type="range" id="mhT" min="1" max="16" value="6"><output id="mhTO">6</output></label>
+<label class="sl">Heads h<input type="range" id="mhH" min="1" max="8" value="4"><output id="mhHO">4</output></label>
+<label class="sl">Head width d/h<input type="range" id="mhK" min="1" max="16" value="3"><output id="mhKO">3</output></label>
+<p>Model width d = h × (d/h) = <b id="mhDO">12</b></p>
+<div id="mhTrace"></div>
+</div>
+</div>
+<h3>Why not just h full-width heads?</h3>
+<div class="two">
+<div id="mhParams"></div>
+<div>
+<h4>Two heads on "bus" (illustrative weights)</h4>
+<div id="mhTwo"></div>
+<p class="note">Teaching numbers, not course data. Each head's row sums to 1; different heads put their weight on different words.</p>
+</div>
+</div>
+</div></section>
+
+<!-- POS -->
+<section class="band" id="pos"><div class="in">
+<h2>Position: attention alone cannot tell word order</h2>
+<p class="why"><b>Use case:</b> "bus 40 next" and "next 40 bus" must not mean the same to the chatbot. Attention only compares vectors with dot products, and a dot product has no idea where in the sentence a token sat. Without extra help, shuffling the words just shuffles the outputs.</p>
+<p class="note">This holds for attention <b>without</b> a causal mask. With a causal mask, token i sees exactly i + 1 tokens, so the mask leaks a little order information (the lecture lists this as "NoPE", no position encoding). Treat that as a curiosity: the standard fix is one of the methods below.</p>
+<div class="two">
+<div>
+<h3>Proof by demo</h3>
+<p>Three words, one vector each. Attention treats the set the same in any order. Add a position signal and the outputs change when the order changes.</p>
+<div class="row"><button type="button" id="ppPos" aria-pressed="false">Position signal: none</button><button type="button" id="ppShuf">Shuffle the order</button></div>
+<div id="ppOut"></div>
+<p class="note">Teaching numbers, not course data. The position signal here is a fixed vector added by slot.</p>
+</div>
+<div>
+<h3>Four ways to give the model position</h3>
+<table class="stack"><thead><tr><th>Method</th><th>How</th><th>Weak spot</th></tr></thead><tbody>
+<tr><td data-l="Method"><b>None</b></td><td data-l="How">use X as is</td><td data-l="Weak spot"><span class="bad">order-blind without a causal mask</span> (demo on the left); the lecture's "NoPE" relies on the causal mask alone</td></tr>
+<tr><td data-l="Method"><b>Learned</b></td><td data-l="How">a trained table <code>nn.Embedding(max_len, d)</code>, added to X once</td><td data-l="Weak spot">nothing trained beyond max_len</td></tr>
+<tr><td data-l="Method"><b>Sinusoidal</b> (A3)</td><td data-l="How">fixed sin and cos of the position at many frequencies, added to X once</td><td data-l="Weak spot">absolute only; the relative offset is implicit. The lecture asks two questions of it: extrapolation (does it behave at lengths never trained on?) and feature confusion (the position signal is added into the same numbers that hold word meaning)</td></tr>
+<tr><td data-l="Method"><b>RoPE</b></td><td data-l="How">rotate q and k by an angle growing with position, inside every attention layer</td><td data-l="Weak spot">needs an even head width; more code inside attention</td></tr>
+</tbody></table>
+</div>
+</div>
+
+<h3>Learned position embeddings</h3>
+<div class="two">
+<div><p>A table with one trained row per position. Position p adds row p. It works well inside the length it saw in training, but the table has no row for longer inputs.</p></div>
+<div class="w">
+<label class="sl">Table size max_len<input type="range" id="lpMax" min="4" max="32" value="16"><output id="lpMaxO">16</output></label>
+<label class="sl">Token position<input type="range" id="lpPos" min="0" max="40" value="20"><output id="lpPosO">20</output></label>
+<div id="lpOut"></div>
+</div>
+</div>
+
+<h3>Sinusoidal encoding (A3 <code>PositionalEncoding</code>)</h3>
+<div class="two">
+<div>
+<code class="eq">PE(pos, 2i)   = sin( pos / 10000^(2i/d) )
+PE(pos, 2i+1) = cos( pos / 10000^(2i/d) )
+
+pos = 0,1,2,...   i = 0,1,...,d/2 − 1
+shape of the table: (1, max_len, d), added once to X</code>
+<p>Each pair of columns is a sin/cos pair that oscillates at its own frequency: the first pair changes with every position, later pairs change slowly (like the seconds, minutes and hours of a clock). The combination of all pairs is unique for each position, and the formula can be evaluated at any position, with no table to run out of. Evaluating it is not the same as working well: nothing guarantees good behaviour at lengths never seen in training (the lecture's "extrapolation?" question).</p>
+<p>Table for d = 4 (columns: i = 0 sin, i = 0 cos, i = 1 sin, i = 1 cos):</p>
+<div id="peTab"></div>
+</div>
+<div class="w">
+<label class="sl">Width d<input type="range" id="peD" min="4" max="32" step="4" value="16"><output id="peDO">16</output></label>
+<div class="pdiv" id="peSvg" role="img" aria-label="Heatmap of the sinusoidal encoding: 32 positions down, d columns across; teal is positive, coral is negative"></div>
+<p class="note">Rows are positions 0 to 31, columns are the d dimensions. Left columns flip fast, right columns slowly. Teal positive, coral negative.</p>
+</div>
+</div>
+
+<h3>RoPE (rotary position embedding), from zero</h3>
+<p><b>Beyond A3; in the lecture.</b> Instead of adding a position vector to X, RoPE rotates q and k. The key fact: rotating the query by an amount that grows with its position, and the key by an amount that grows with its position, makes the score depend only on how far apart they are.</p>
+<div class="two">
+<div>
+<h4>Step 1: rotating a 2D vector</h4>
+<code class="eq">rotate (x, y) by angle α:
+   x' = cosα·x − sinα·y
+   y' = sinα·x + cosα·y
+(the length does not change, only the direction)</code>
+<p>Worked example: (1, 0) rotated 90°: x' = 0·1 − 1·0 = 0, y' = 1·1 + 0·0 = 1, giving (0, 1).</p>
+</div>
+<div class="w">
+<label class="sl">Angle α<input type="range" id="rotAng" min="-180" max="180" value="30"><output id="rotAngO">30</output></label>
+<svg id="rotSvg" class="ch" viewBox="0 0 260 260" role="img" aria-label="The arrow (2, 1) and the same arrow rotated by the chosen angle">
+<line class="axis" x1="10" y1="130" x2="250" y2="130"/><line class="axis" x1="130" y1="10" x2="130" y2="250"/>
+<line id="rotV" x1="130" y1="130" x2="210" y2="90" class="arr" stroke-linecap="round"/>
+<line id="rotR" x1="130" y1="130" x2="210" y2="90" class="arr2" stroke-linecap="round"/>
+<text class="sm" x="12" y="24">teal: original (2, 1)   coral: rotated</text>
+</svg>
+<div id="rotOut"></div>
+</div>
+</div>
+<div class="two">
+<div>
+<h4>Step 2: rotate by position, then take the dot product</h4>
+<ol>
+<li>Split the q vector into pairs of features: (q₀,q₁), (q₂,q₃), ... Each pair is a 2D vector.</li>
+<li>Pair i gets its own base angle θ_i = 10000<sup>−2i/d</sup> (fast to slow, like sinusoidal).</li>
+<li>The query at position m is rotated by mθ_i; the key at position n by nθ_i. Value v is <b>not</b> rotated.</li>
+<li>The score q'·k' = (rotation by mθ)q · (rotation by nθ)k. Rotations preserve dot products, so only the <b>difference</b> of the two angles survives: the score depends on (m − n)θ and on q, k, not on m and n separately.</li>
+</ol>
+<p><b>The algebra, one line.</b> Write R<sub>α</sub> for "rotate by α". Rotation matrices satisfy R<sub>α</sub>ᵀ = R<sub>−α</sub> and R<sub>a</sub>R<sub>b</sub> = R<sub>a+b</sub>. So</p>
+<code class="eq">score = (R_mθ q) · (R_nθ k) = qᵀ R_mθᵀ R_nθ k = qᵀ R_(n−m)θ k</code>
+<p>The two positions only appear as n − m. Slide both and n − m does not move.</p>
+<h4>Hand-worked score with a general q and k</h4>
+<p>q = (2, 1), k = (1, 2), θ = 30°, m = 2, n = 1 (one feature pair).</p>
+<ol>
+<li>Rotate q by mθ = 60°: x′ = 0.5·2 − 0.866·1 = 0.134, y′ = 0.866·2 + 0.5·1 = 2.232.</li>
+<li>Rotate k by nθ = 30°: x′ = 0.866·1 − 0.5·2 = −0.134, y′ = 0.5·1 + 0.866·2 = 2.232.</li>
+<li>Dot: 0.134·(−0.134) + 2.232·2.232 = −0.018 + 4.982 = <b>4.96</b>.</li>
+<li>Check with the formula: qᵀ R<sub>−30°</sub> k. R<sub>−30°</sub>k = (0.866·1 + 0.5·2, −0.5·1 + 0.866·2) = (1.866, 1.232); q· that = 3.732 + 1.232 = <b>4.96</b>. Same, and it used only n − m = −1 step.</li>
+</ol>
+<p>Test it: slide both positions together. m − n stays fixed, so the score cannot change. (Try m = 2, n = 1, θ = 30° in the demo: the score is 4.964.)</p>
+<div class="diff good"><h4>Why RoPE is popular</h4><p>Attention depends on <b>relative</b> distance ("three words back"), which is what language cares about, and it needs no table, so any length can be tried. It is applied to q and k inside every layer, so position is never washed out by earlier layers. Many current LLMs use it.</p></div>
+</div>
+<div class="w">
+<label class="sl">Query position m<input type="range" id="rpM" min="0" max="20" value="5"><output id="rpMO">5</output></label>
+<label class="sl">Key position n<input type="range" id="rpN" min="0" max="20" value="2"><output id="rpNO">2</output></label>
+<label class="sl">Angle θ per position (degrees)<input type="range" id="rpT" min="5" max="90" step="5" value="30"><output id="rpTO">30</output></label>
+<div class="row"><button type="button" id="rpShiftM">Shift both −1</button><button type="button" id="rpShiftP">Shift both +1</button><button type="button" id="rpPin">Pin this pair</button></div>
+<svg id="rpSvg" class="ch" viewBox="0 0 260 260" role="img" aria-label="The rotated query and key arrows; the angle between them depends only on m minus n">
+<line class="axis" x1="10" y1="130" x2="250" y2="130"/><line class="axis" x1="130" y1="10" x2="130" y2="250"/>
+<line id="rpQ" x1="130" y1="130" x2="206" y2="92" class="arr" stroke-linecap="round"/>
+<line id="rpK" x1="130" y1="130" x2="168" y2="206" class="arr2" stroke-linecap="round"/>
+<text class="sm" x="12" y="24">teal: q rotated by mθ   coral: k rotated by nθ</text>
+</svg>
+<div id="rpOut"></div>
+<p class="note">Before rotation q = (2, 1) and k = (1, 2), one feature pair. Teaching numbers, not course data.</p>
+</div>
+</div>
+<div class="diff"><h4>Looks alike: position embedding added once vs RoPE in every layer</h4><p>Learned or sinusoidal position is <b>added to X once</b>, at the input, and later layers must preserve it. RoPE is <b>applied to q and k inside every attention layer</b> and never touches v or the residual stream. Test: is the position information added to the token vector (once), or used to rotate q and k (each layer)?</p></div>
+</div></section>
+
+<!-- BLOCK -->
+<section class="band" id="block"><div class="in">
+<h2>The transformer block</h2>
+<p class="why"><b>Use case:</b> one attention layer lets each word gather information from the others. A real model needs to do this many times, with some per-word thinking in between. The block packages "gather, then think" with two safety features (shortcut and normalisation) so that dozens of blocks can be stacked.</p>
+<div class="two">
+<div>
+<h3>One encoder block, in order</h3>
+<code class="eq">Y = AddNorm( X,  MultiHeadAttention(X) )     (B, T, d)
+Z = AddNorm( Y,  PositionWiseFFN(Y) )        (B, T, d)
+
+AddNorm(X, F) = LayerNorm( X + F )           (A3 also applies dropout to F)
+FFN(x) = Linear2( ReLU( Linear1(x) ) )      d → 4d → d, each token separately</code>
+<ul>
+<li><b>Residual (shortcut):</b> X + F(X). The block only has to learn a change; gradients flow straight through the addition.</li>
+<li><b>Layer norm:</b> rescales each token's vector to mean 0 and std 1 (then a learned scale and shift). Unlike batch norm, it uses only that token's own d numbers.</li>
+<li><b>Position-wise FFN:</b> the same two linear layers applied to every token separately. Attention mixes tokens; the FFN then thinks about each token on its own. The paper's setting is d → 4d → d. A3's CPU settings are 64 → 128 (a ×2 hidden layer); its GPU settings, 512 → 2048, are the 4d case.</li>
+</ul>
+<h3>Layer norm on one token</h3>
+<div class="ng"><span></span><span>x₁</span><span>x₂</span><span>x₃</span><span>x₄</span><b>x</b><input type="number" id="ln0" value="2" step="1" aria-label="x1"><input type="number" id="ln1" value="4" step="1" aria-label="x2"><input type="number" id="ln2" value="6" step="1" aria-label="x3"><input type="number" id="ln3" value="12" step="1" aria-label="x4"></div>
+<div id="lnOut"></div>
+<p class="note">A3 uses the post-norm order shown here (LayerNorm after the addition, as in the paper). Some models put the norm before the sublayer ("pre-norm"); the lecture's GPT code may use it, so check the slide.</p>
+</div>
+<div class="w">
+<h3 class="mt0">Try: step through the block (B = 2, T = 5, d = 8, FFN hidden = 32)</h3>
+<div class="row"><button type="button" id="bkBack">Back</button><button type="button" id="bkNext">Next step</button><span class="note" id="bkStage" aria-live="polite"></span></div>
+<div id="bkOut"></div>
+<p class="note">Teaching sizes. The shape in front never changes: the block takes (B, T, d) and returns (B, T, d), which is why blocks stack.</p>
+</div>
+</div>
+
+<h3>Encoder block vs decoder block</h3>
+<div class="two">
+<div>
+<svg class="ch" viewBox="0 0 440 280" role="img" aria-label="Encoder block: self-attention, add and norm, FFN, add and norm. Decoder block: masked self-attention, add and norm, cross-attention to the encoder output, add and norm, FFN, add and norm.">
+<g>
+<text class="lab sm" x="10" y="16">Encoder block</text>
+<rect class="bx2" x="10" y="26" width="170" height="30" rx="5"/><text class="mid sm" x="95" y="45">1. self-attention</text>
+<rect class="box" x="10" y="62" width="170" height="26" rx="5"/><text class="mid sm" x="95" y="79">Add &amp; Norm</text>
+<rect class="bx2" x="10" y="94" width="170" height="30" rx="5"/><text class="mid sm" x="95" y="113">2. position-wise FFN</text>
+<rect class="box" x="10" y="130" width="170" height="26" rx="5"/><text class="mid sm" x="95" y="147">Add &amp; Norm</text>
+<text class="sm" x="10" y="176">Every token sees every token (no mask,</text><text class="sm" x="10" y="190">only a padding mask).</text>
+<text class="lab sm" x="230" y="16">Decoder block</text>
+<rect class="bx3" x="230" y="26" width="200" height="30" rx="5"/><text class="mid sm" x="330" y="45">1. MASKED self-attention</text>
+<rect class="box" x="230" y="62" width="200" height="26" rx="5"/><text class="mid sm" x="330" y="79">Add &amp; Norm</text>
+<rect class="bx2" x="230" y="94" width="200" height="30" rx="5"/><text class="mid sm" x="330" y="113">2. cross-attention (K, V = encoder)</text>
+<rect class="box" x="230" y="130" width="200" height="26" rx="5"/><text class="mid sm" x="330" y="147">Add &amp; Norm</text>
+<rect class="bx2" x="230" y="162" width="200" height="30" rx="5"/><text class="mid sm" x="330" y="181">3. position-wise FFN</text>
+<rect class="box" x="230" y="198" width="200" height="26" rx="5"/><text class="mid sm" x="330" y="215">Add &amp; Norm</text>
+<path d="M180 141 L230 108" stroke="var(--coral)" stroke-width="2.5" fill="none"/><text class="sm" x="186" y="130">encoder output</text>
+<text class="sm" x="230" y="244">Queries come from the decoder, so each output word</text><text class="sm" x="230" y="258">asks the input sentence what it needs.</text>
+</g>
+</svg>
+</div>
+<div>
+<p>A3 names: <code>EncoderBlock</code> has <code>attention, addnorm_1, ffn, addnorm_2</code>. <code>DecoderBlock</code> has <code>attention_1, addnorm_1, attention_2, addnorm_2, ffn, addnorm_3</code>. In the decoder, <code>attention_1</code> is causal self-attention and <code>attention_2</code> is cross-attention to the encoder output. In cross-attention Q comes from the decoder (T_dec tokens) and K, V from the encoder (T_enc tokens), so the score matrix is (T_dec, T_enc), not square, and a padding mask hides padded encoder positions.</p>
+<div class="diff"><h4>Decoder-only models (GPT)</h4><p>A GPT-style model drops the encoder and the cross-attention. It is a stack of <b>masked self-attention blocks</b>: embed tokens, add position, pass through N blocks, then a final linear layer to vocabulary scores. Because of the causal mask, one pass over a training sentence gives a next-token prediction at every position at once. At generation time it produces one token, appends it, and repeats (a stored "KV cache" avoids recomputing old keys and values).</p></div>
+<code class="eq">tokens (B, T) → embed (B, T, d) → + position
+   → [ masked self-attn, Add&amp;Norm, FFN, Add&amp;Norm ] × N
+   → Linear (B, T, vocab) → softmax → next-token probabilities</code>
+</div>
+</div>
+</div></section>
+
+<!-- CODE -->
+<section class="band" id="code"><div class="in">
+<h2>Code it</h2>
+<p class="why">Each piece below: pseudocode with shapes on every line, then PyTorch, then the Assignment 3 function it matches. These show the idea; write your own version for the homework and test it against the notebook's checks. In A3, <code>masked_softmax</code> and <code>AddNorm</code> are <b>provided</b> (you read them, you do not write them); the attention, multi-head, FFN, positional encoding and block classes are the ones with TODOs.</p>
+
+<h3>1. <code>masked_softmax</code> (provided in A3)</h3>
+<div class="codehead"><b>Pseudocode</b><button type="button" data-copy="c1">Copy</button></div>
+<pre id="c1">scores: (B, n, m)          valid_length: (B,) or (B, n) or None
+if valid_length is None: return softmax(scores, last axis)
+make one valid length per row:  (B*n,)        # repeat each sentence's length n times
+flatten scores to rows:         (B*n, m)
+for every row r and key position j:
+    if j &gt;= valid_length[r]: scores[r, j] = -1e7      # (B*n, m), fill, do not delete
+A = softmax(rows, last axis)    (B*n, m)
+reshape back:                   (B, n, m)</pre>
+<div class="codehead"><b>PyTorch</b><button type="button" data-copy="c2">Copy</button></div>
+<pre id="c2">def masked_softmax(X, valid_length):
+    if valid_length is None:
+        return torch.softmax(X, dim=-1)                    # (B, n, m)
+    B, n, m = X.shape
+    if valid_length.dim() == 1:
+        valid_length = valid_length.repeat_interleave(n)   # (B*n,)
+    else:
+        valid_length = valid_length.reshape(-1)            # (B*n,)
+    X = X.reshape(-1, m)                                   # (B*n, m)
+    keep = torch.arange(m, device=X.device)[None, :] &lt; valid_length[:, None]   # (B*n, m) bool
+    X = X.masked_fill(~keep, -1e7)                         # (B*n, m)
+    return torch.softmax(X, dim=-1).reshape(B, n, m)       # (B, n, m)</pre>
+<p class="note">A3 provides <code>masked_softmax(X, valid_length)</code>; this is the same idea written out. A3's version has a catch: it reads <code>valid_length.shape</code>, so passing <code>None</code> crashes it. A causal mask is a 2-D valid_length with row i = i + 1, so each row i keeps the first i + 1 keys.</p>
+
+<h3>2. <code>DotProductAttention.forward</code></h3>
+<div class="codehead"><b>Loop version first (one pair at a time)</b><button type="button" data-copy="c3">Copy</button></div>
+<pre id="c3">query: (n, d)   key: (m, d)   value: (m, dv)        # one sentence
+for i in range(n):
+    for j in range(m):
+        S[i, j] = dot(query[i], key[j]) / sqrt(d)     # scalar
+    mask: S[i, j] = -inf for hidden j                 # (m,)
+    A[i] = softmax(S[i])                              # (m,) sums to 1
+    out[i] = sum_j A[i, j] * value[j]                 # (dv,)</pre>
+<div class="codehead"><b>Vectorized, with shapes</b><button type="button" data-copy="c4">Copy</button></div>
+<pre id="c4">class DotProductAttention(nn.Module):
+    def __init__(self):                       # A3 takes no dropout argument
+        super().__init__()
+
+    def forward(self, query, key, value, valid_length=None):
+        # query (B, n, d)   key (B, m, d)   value (B, m, dv)
+        d = query.shape[-1]
+        scores = torch.bmm(query, key.transpose(1, 2)) / math.sqrt(d)   # (B, n, m)
+        if valid_length is None:                                        # guard: A3's masked_softmax crashes on None
+            A = torch.softmax(scores, dim=-1)                           # (B, n, m)
+        else:
+            A = masked_softmax(scores, valid_length)                    # (B, n, m)
+        return torch.bmm(A, value)                                      # (B, n, dv)</pre>
+<p class="note">Matches A3 <code>DotProductAttention.forward(query, key, value, valid_length)</code>. A3's <code>__init__</code> takes no dropout argument, so match that. A3's provided <code>masked_softmax</code> crashes on <code>valid_length=None</code>, so guard <code>None</code> inside <code>forward</code> as above. The transpose turns (B, m, d) into (B, d, m) so bmm gives (B, n, m).</p>
+
+<h3>3. <code>MultiHeadAttention</code> reshapes</h3>
+<div class="codehead"><b>Pseudocode</b><button type="button" data-copy="c5">Copy</button></div>
+<pre id="c5">dk = TOTAL projected width of all heads (A3's meaning), each head is dk/h wide
+Q, K, V = X W_q, X W_k, X W_v                       (B, T, d_model) -> (B, T, dk)
+split:  (B, T, dk) -> (B, T, h, dk/h) -> (B, h, T, dk/h) -> (B*h, T, dk/h)
+valid_length: repeat each entry h times             (B*h,)
+out = DotProductAttention(Q, K, V, valid_length)    (B*h, T, dk/h)   scale = sqrt(dk/h)
+merge:  (B*h, T, dk/h) -> (B, h, T, dk/h) -> (B, T, h, dk/h) -> (B, T, dk)
+return out W_o                                      (B, T, dk) -> (B, T, d_model)</pre>
+<div class="codehead"><b>PyTorch</b><button type="button" data-copy="c6">Copy</button></div>
+<pre id="c6">def split_heads(X, h):                      # X (B, T, d), here d means dk, the total projected width
+    B, T, d = X.shape
+    X = X.reshape(B, T, h, d // h)          # (B, T, h, d/h)
+    X = X.permute(0, 2, 1, 3)               # (B, h, T, d/h)
+    return X.reshape(B * h, T, d // h)      # (B*h, T, d/h)
+
+def merge_heads(X, h):                      # X (B*h, T, d/h)
+    Bh, T, dk = X.shape
+    X = X.reshape(Bh // h, h, T, dk)        # (B, h, T, d/h)
+    X = X.permute(0, 2, 1, 3)               # (B, T, h, d/h)
+    return X.reshape(Bh // h, T, h * dk)    # (B, T, d)</pre>
+<p class="note">Matches the reshapes inside A3 <code>MultiHeadAttention(d_model, dk, num_heads)</code>. In A3 <code>dk</code> is the total projected width (the test cell <code>MultiHeadAttention(5, 90, 9)</code> gives heads of width 10): W_q, W_k, W_v are <code>Linear(d_model, dk)</code> and W_o is <code>Linear(dk, d_model)</code>. In the paper's notation d_k would be the per-head width. Folding the heads into the batch axis, as here, is one common way to reuse <code>DotProductAttention</code>.</p>
+
+<h3>4. <code>PositionWiseFFN</code> and <code>AddNorm</code> (AddNorm provided in A3)</h3>
+<div class="codehead"><b>Pseudocode</b><button type="button" data-copy="c7">Copy</button></div>
+<pre id="c7">FFN:      X (B, T, d) -&gt; Linear d -&gt; d_ff -&gt; (B, T, d_ff) -&gt; ReLU -&gt; Linear d_ff -&gt; d -&gt; (B, T, d)
+AddNorm:  X (B, T, d), Y (B, T, d) -&gt; Y = dropout(Y) -&gt; X + Y (B, T, d) -&gt; LayerNorm over d (B, T, d)</pre>
+<div class="codehead"><b>PyTorch</b><button type="button" data-copy="c8">Copy</button></div>
+<pre id="c8">class PositionWiseFFN(nn.Module):
+    def __init__(self, input_size, ffn_l1_size, ffn_l2_size):
+        super().__init__()
+        self.l1 = nn.Linear(input_size, ffn_l1_size)
+        self.l2 = nn.Linear(ffn_l1_size, ffn_l2_size)
+    def forward(self, X):                       # (B, T, d)
+        return self.l2(torch.relu(self.l1(X)))  # (B, T, d)
+
+class AddNorm(nn.Module):
+    def __init__(self, dropout, embedding_size):        # A3: AddNorm(dropout, d_model)
+        super().__init__()
+        self.dropout = nn.Dropout(dropout)
+        self.norm = nn.LayerNorm(embedding_size)
+    def forward(self, X, Y):                            # both (B, T, d)
+        return self.norm(self.dropout(Y) + X)           # (B, T, d)</pre>
+<p class="note">Match A3 <code>PositionWiseFFN(input_size, ffn_l1_size, ffn_l2_size)</code> and <code>AddNorm(dropout, embedding_size)</code>; A3 provides <code>AddNorm</code> as written here, called as <code>AddNorm(dropout, d_model)</code>. Linear layers act on the last axis, so every token goes through the same weights. The paper uses ffn_l1_size = 4 × d_model; A3's CPU settings use 64 → 128.</p>
+
+<h3>5. Sinusoidal <code>PositionalEncoding</code></h3>
+<div class="codehead"><b>Pseudocode</b><button type="button" data-copy="c9">Copy</button></div>
+<pre id="c9">pos  = 0..max_len-1 as a column                 (max_len, 1)
+freq = 10000 ** (2i / dim) for i = 0..dim/2-1   (dim/2,)
+pe[:, 0::2] = sin(pos / freq)                   (max_len, dim/2)
+pe[:, 1::2] = cos(pos / freq)                   (max_len, dim/2)
+forward(X): X + pe[:T]                          (B, T, dim)</pre>
+<div class="codehead"><b>PyTorch</b><button type="button" data-copy="c10">Copy</button></div>
+<pre id="c10">class PositionalEncoding(nn.Module):
+    def __init__(self, dim, device, max_len=1000):
+        super().__init__()
+        pos  = torch.arange(max_len, dtype=torch.float32)[:, None]            # (max_len, 1)
+        freq = torch.pow(10000, torch.arange(0, dim, 2, dtype=torch.float32) / dim)  # (dim/2,)
+        pe = torch.zeros(1, max_len, dim)                                     # (1, max_len, dim)
+        pe[0, :, 0::2] = torch.sin(pos / freq)
+        pe[0, :, 1::2] = torch.cos(pos / freq)
+        self.pe = pe.to(device)
+    def forward(self, X):                                                     # (B, T, dim)
+        return X + self.pe[:, :X.shape[1], :]                                 # (B, T, dim)</pre>
+<p class="note">Matches A3 <code>PositionalEncoding</code>. The table has shape (1, max_len, dim), so it broadcasts across the batch.</p>
+
+<h3>6. RoPE (beyond A3)</h3>
+<div class="codehead"><b>PyTorch</b><button type="button" data-copy="c11">Copy</button></div>
+<pre id="c11">def apply_rope(x, positions, base=10000.0):     # x (B, h, T, dk), dk even; positions (T,)
+    dk = x.shape[-1]
+    theta = base ** (-torch.arange(0, dk, 2) / dk)           # (dk/2,)
+    ang = positions[:, None] * theta[None, :]                # (T, dk/2)
+    cos, sin = torch.cos(ang), torch.sin(ang)                # (T, dk/2)
+    x0, x1 = x[..., 0::2], x[..., 1::2]                      # (B, h, T, dk/2) each
+    out = torch.empty_like(x)
+    out[..., 0::2] = x0 * cos - x1 * sin
+    out[..., 1::2] = x0 * sin + x1 * cos
+    return out                                               # q = apply_rope(q, pos); k = apply_rope(k, pos); v unchanged</pre>
+
+<h3>7. Encoder block, decoder block, decoder-only model</h3>
+<div class="codehead"><b>Pseudocode, about ten lines each</b><button type="button" data-copy="c12">Copy</button></div>
+<pre id="c12">EncoderBlock.forward(X, valid_length):              X (B, T, d)
+    a = self.attention(X, X, X, valid_length)       (B, T, d)   Q, K, V from the same X
+    Y = self.addnorm_1(X, a)                        (B, T, d)
+    f = self.ffn(Y)                                 (B, T, d)
+    return self.addnorm_2(Y, f)                     (B, T, d)
+
+DecoderBlock.forward(X, enc_out, enc_valid_length): X (B, Tdec, d)  enc_out (B, Tenc, d)
+    causal = arange(1, Tdec+1) repeated for each sentence      (B, Tdec)   row i sees i+1 keys
+    a1 = self.attention_1(X, X, X, causal)          (B, Tdec, d)   masked self-attention
+    Y  = self.addnorm_1(X, a1)                      (B, Tdec, d)
+    a2 = self.attention_2(Y, enc_out, enc_out, enc_valid_length)   Q from decoder; K, V from encoder; scores (B, Tdec, Tenc)
+    Z  = self.addnorm_2(Y, a2)                      (B, Tdec, d)
+    return self.addnorm_3(Z, self.ffn(Z))           (B, Tdec, d)
+
+Decoder-only (GPT) forward:                          tokens (B, T) int
+    X = embedding(tokens) * sqrt(d)                 (B, T, d)   paper convention: scale up so the word signal is not drowned by the +-1 position signal
+    X = positional_encoding(X)                      (B, T, d)   (or RoPE inside each attention)
+    for block in blocks:                            N masked self-attention blocks
+        X = block(X)                                (B, T, d)   shape never changes
+    logits = linear(X)                              (B, T, vocab)
+    loss   = cross_entropy(logits[:, :-1].reshape(-1, V), tokens[:, 1:].reshape(-1))   (B*(T-1), V) vs (B*(T-1),): predict the next token at every position</pre>
+<p class="note">Match A3 <code>EncoderBlock</code>, <code>DecoderBlock</code>, <code>TransformerEncoder</code> and <code>TransformerDecoder</code>, which stack these blocks (plus embedding, position and a final linear layer in the decoder). Names and argument orders here follow the idea; read the notebook cells for the exact signatures.</p>
+</div></section>
+
+<!-- ALIKE -->
+<section class="band" id="alike"><div class="in">
+<h2>Looks alike, means different</h2>
+<div class="cards">
+<div class="diff"><h4>A3's <code>dk</code> vs the paper's d_k</h4><p>A3's <code>dk</code> = total width of all heads. The paper's d_k = width of one head = A3's <code>dk / num_heads</code>. Test: does the number include all the heads, or one?</p></div>
+<div class="diff"><h4>The key k vs kNN's k</h4><p>Key = a vector label per token. kNN's k = how many neighbours vote. Test: vector of numbers, or a count?</p></div>
+<div class="diff"><h4>Causal mask vs padding mask</h4><p>Causal hides tokens to the right of the asker, same triangle for all sentences. Padding hides filler tokens, different per sentence. Test: position, or length?</p></div>
+<div class="diff"><h4>Masking vs dropout</h4><p>A mask is fixed and always applied, because it defines what may be seen. Dropout is random and training only. Test: would you keep it at test time?</p></div>
+<div class="diff"><h4>Self-attention vs cross-attention</h4><p>Self: Q, K, V from one sequence. Cross: Q from the decoder, K and V from the encoder. Cross-attention scores are (T_dec, T_enc), not square. Test: where do K and V come from?</p></div>
+<div class="diff"><h4>Position added once vs RoPE in every layer</h4><p>Learned or sinusoidal: added to X once at the input. RoPE: rotates q and k inside every attention layer, v untouched. Test: added to the vector, or rotating q and k?</p></div>
+<div class="diff"><h4>−∞ before softmax vs 0 after softmax</h4><p>Before: rows sum to 1, masked weights are exactly 0. After: the zeros are there but the rows sum to less than 1. Test: add up a row.</p></div>
+</div>
+</div></section>
+
+<!-- DRILLS -->
+<section class="band" id="drills"><div class="in">
+<h2>Drills</h2>
+<p class="why">Fresh random problems. Answer, click Check, then open the worked solution. Teaching numbers, not course data.</p>
+<div class="cards">
+<div class="diff w" id="dA">
+<h4>A. Causal self-attention, 3 tokens</h4>
+<div id="dAProb"></div>
+<p class="note">Use e¹ ≈ 2.7 and e² ≈ 7, or exact values; answers within 0.15 of the exact value (or 0.05 of the approximation) count. Type numbers separated by commas.</p>
+<div class="row"><label>q (3 numbers) <input type="text" id="dAq" class="short" autocomplete="off" spellcheck="false"></label><label>k <input type="text" id="dAk" class="short" autocomplete="off" spellcheck="false"></label><label>v <input type="text" id="dAv" class="short" autocomplete="off" spellcheck="false"></label></div>
+<div class="row"><label>outputs of the 3 tokens, masked <input type="text" id="dAo" class="short" autocomplete="off" spellcheck="false"></label><label>no-mask output of the token named above <input type="text" id="dAn" class="short" autocomplete="off" spellcheck="false"></label></div>
+<div class="row"><button type="button" id="dANew">New problem</button><button type="button" id="dACheck">Check</button><button type="button" id="dASolB">Show solution</button></div>
+<div class="fbk" id="dAFb" aria-live="polite"></div><div id="dASol"></div>
+</div>
+<div class="diff w" id="dB">
+<h4>B. RoPE: same score or not?</h4>
+<div id="dBProb"></div>
+<div class="row" id="dBYN" role="group" aria-label="Is the score the same?"><button type="button" data-v="yes" aria-pressed="false">Same score</button><button type="button" data-v="no" aria-pressed="false">Different</button></div>
+<div class="row"><label>score of pair 1 <input type="text" id="dBInp" class="short" autocomplete="off" spellcheck="false" placeholder="0.50"></label></div>
+<div class="row"><button type="button" id="dBNew">New problem</button><button type="button" id="dBCheck">Check</button><button type="button" id="dBSolB">Show solution</button></div>
+<div class="fbk" id="dBFb" aria-live="polite"></div><div id="dBSol"></div>
+</div>
+<div class="diff w" id="dC">
+<h4>C. Multi-head shapes</h4>
+<div id="dCProb"></div>
+<div class="row"><label>answer <input type="text" id="dCInp" class="short" autocomplete="off" spellcheck="false" placeholder="2, 4, 6, 3"></label></div>
+<div class="row"><button type="button" id="dCNew">New problem</button><button type="button" id="dCCheck">Check</button><button type="button" id="dCSolB">Show solution</button></div>
+<div class="fbk" id="dCFb" aria-live="polite"></div><div id="dCSol"></div>
+</div>
+</div>
+</div></section>
+
+<!-- EXAM -->
+<section class="band" id="exam"><div class="in">
+<h2>Try these from the exam</h2>
+<p class="why">Do these on paper after the drills. Only the question IDs are listed here.</p>
+<table class="stack"><thead><tr><th>Question</th><th>File</th><th>Practise it here</th></tr></thead><tbody>
+<tr><td data-l="Question">P4</td><td data-l="File"><code>Practice/Final_Exam_Practice_Questions/questions.md</code></td><td data-l="Here"><a href="#pos">RoPE</a>, drill B</td></tr>
+<tr><td data-l="Question">P5</td><td data-l="File"><code>Practice/Final_Exam_Practice_Questions/questions.md</code></td><td data-l="Here"><a href="#mask">Masks</a></td></tr>
+<tr><td data-l="Question">PC3(a)</td><td data-l="File"><code>Practice/Final_Exam_Practice_Questions/Practice_Exam_Sheet/questions.md</code></td><td data-l="Here"><a href="#attn">Scaled attention</a>, <a href="#mask">Masks</a>, drill A</td></tr>
+</tbody></table>
+<p>Homework: <code>Assignments/assignment3/neural_machine_translation.ipynb</code>, transformer part. <b>Provided</b> (read, do not write): <code>masked_softmax</code>, <code>AddNorm</code>. <b>To implement</b>: <code>DotProductAttention</code>, <code>MLPAttention</code>, <code>MultiHeadAttention</code>, <code>PositionWiseFFN</code>, <code>PositionalEncoding</code>, <code>EncoderBlock</code>, <code>DecoderBlock</code> and the encoder/decoder stacks. See <a href="#code">Code it</a>.</p>
+</div></section>
+
+<script src="app.js"></script>
+</body>
+</html>

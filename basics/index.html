@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS462 study notes</title>
+<meta name="claude:search" content="Interactive study notes for an introductory deep learning course: ML basics, loss functions, gradient descent, validation and K-fold, kNN, k-means, kernel density, inductive bias, linear regression and softmax classification. Each topic has a short explanation and a hands-on demo with sliders and step buttons, plus comparison tables of easily confused ideas and a practice exam with hidden answers. Looks like a clean textbook page with a deep teal banner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e4eaea);--mute:light-dark(#596166,#9aa6a8);--rule:light-dark(#dde2e3,#25312f);--teal:light-dark(#0b5d63,#62bcb4);--tealbg:light-dark(#e2eeed,#12302f);--coral:light-dark(#b9412b,#f28d72);--coralbg:light-dark(#fae8e3,#3a1d16);--card:light-dark(#f5f7f7,#131d1e);--hero:light-dark(#0b5d63,#093a3d);--serif:"Libre Caslon Text",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));border-top:1px solid var(--rule)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.08;margin:0 0 .4em}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(28px,3.6vw,40px);max-width:24ch}
+h3{font-size:21px;margin-top:1.4em}
+p{margin:.5em 0 .9em;max-width:68ch}
+.why{font-size:18px;color:var(--mute);max-width:60ch}
+.why b{color:var(--ink)}
+ul,ol{padding-left:1.2em;max-width:68ch}li{margin:.2em 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;margin:.6em 0 1.2em;font-size:15px}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+pre,.scroll{overflow-x:auto}
+pre{font:14px/1.55 var(--mono);background:var(--card);padding:14px 16px;border-radius:8px;margin:.4em 0 1em}
+code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
+.eq{font:15px/1.6 var(--mono);background:var(--card);padding:10px 14px;border-radius:8px;display:block;margin:.5em 0 1em;overflow-x:auto;white-space:pre}
+.tag{display:inline-block;font-size:13px;color:var(--mute);border:1px solid var(--rule);border-radius:99px;padding:0 9px;margin-left:6px;font-family:Inter,sans-serif;font-weight:400;vertical-align:middle}
+.diff{background:var(--card);border-radius:10px;padding:14px 18px;margin:1em 0}
+.diff h4{margin:0 0 .3em;font-size:15px}
+.diff p{margin:.25em 0}
+.warn{background:var(--coralbg);border-radius:10px;padding:12px 16px;margin:1em 0}
+.good{color:var(--teal);font-weight:600}.bad{color:var(--coral);font-weight:600}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--rule);background:var(--bg);white-space:nowrap}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:99px;border:1px solid var(--rule)}
+nav a:hover,nav a:focus-visible{border-color:var(--teal);color:var(--teal)}
+button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:99px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:var(--card)}
+button.on,button:active{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:.5em 0}
+label.sl{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px;margin:2px 0}
+label.sl output{font:600 15px var(--mono);text-align:right}
+input[type=range]{width:100%;height:44px;accent-color:var(--teal);margin:0}
+input[type=number]{font:16px var(--mono);width:6em;min-height:44px;padding:0 8px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+svg.ch{width:100%;display:block;overflow:hidden;touch-action:none}
+svg text{font:13px Inter,sans-serif;fill:var(--mute)}
+svg .lab{fill:var(--ink);font-weight:600}
+.read{display:flex;flex-wrap:wrap;gap:6px 22px;margin:.6em 0}
+.read div{font-size:14px;color:var(--mute)}
+.read b{display:block;font:600 22px var(--mono);color:var(--ink)}
+.read b.t{color:var(--teal)}.read b.c{color:var(--coral)}
+.note{font-size:13px;color:var(--mute)}
+.w{border-top:2px solid var(--ink);padding-top:12px}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font:600 14px var(--mono)}
+.pi{background:var(--tealbg);color:var(--teal)}.pp{background:var(--coralbg);color:var(--coral)}
+.hero{background:var(--hero);color:#fff;border-top:0}
+.hero h1{color:#fff;max-width:20ch}
+.hero .why{color:#cfe5e3}
+.hero .why b{color:#fff}
+.hero button{border-color:#fff;color:#fff}.hero button:hover{background:#ffffff1f}.hero button.on{background:#fff;color:var(--hero)}
+.hero svg text{fill:#bcd9d6}.hero svg .lab{fill:#fff}
+.hero input[type=range]{accent-color:#ffb49f}
+.hero label.sl{color:#e7f2f1}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:stretch;margin-top:18px}
+@media(max-width:900px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.loop{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.loop li{padding:10px 14px;border-radius:10px;background:#ffffff14;transition:background .15s}
+.loop li.act{background:#fff;color:var(--hero)}
+.loop li b{display:block;font-size:15px}
+.loop li span{font:13.5px/1.45 var(--mono)}
+.ing{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:14px 0 0;border-radius:10px;overflow:hidden}
+.ing div{background:#ffffff14;padding:10px 12px;font-size:14px;color:#d8ecea}
+.ing b{display:block;color:#fff;font-size:15px}
+@media(max-width:600px){.ing{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.quiz{margin:.6em 0}
+.quiz .q{font-size:17px;font-weight:600;margin:.3em 0 .6em}
+.quiz .fb{min-height:3.2em;margin:.5em 0;font-size:15px}
+.grid-k{display:grid;gap:3px;margin:.6em 0}
+.grid-k span{height:28px;border-radius:4px;display:grid;place-items:center;font-size:12.5px;font-weight:600}
+.cl{background:var(--tealbg);color:var(--teal)}.cc{background:var(--coral);color:#fff}.cn{background:var(--card);color:var(--mute)}
+.bars{display:grid;gap:6px;margin:.6em 0}
+.bar{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr) 4.6em;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--teal);min-width:2px;transition:width .2s}
+.bar i.c{background:var(--coral)}
+.bar em{font:600 14px var(--mono);font-style:normal;text-align:right}
+.dial{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:4px 16px;align-items:center;margin:.4em 0}
+.track{display:grid;grid-template-columns:1fr 1fr 1fr;font-size:13.5px;text-align:center;border-radius:8px;overflow:hidden}
+.track span{padding:8px 4px}
+.track .u{background:var(--coralbg)}.track .s{background:var(--tealbg);color:var(--teal);font-weight:600}.track .o{background:var(--coralbg)}
+@media(max-width:600px){.dial{grid-template-columns:minmax(0,1fr)}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.cards .diff{margin:0}
+details{border-bottom:1px solid var(--rule);padding:6px 0}
+summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:10px;font-weight:600}
+summary .qn{font:600 14px var(--mono);color:var(--teal);width:2.6em;flex:none}
+details p{margin:.2em 0 .6em 3.4em}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin-top:1em}
+.codehead button{min-height:36px;font-size:13.5px}
+.big{font:600 clamp(26px,4vw,40px)/1.1 var(--mono)}
+.diffband{background:var(--hero);color:#fff}
+.diffband h2,.diffband h3{color:#fff}
+.diffband .why{color:#cfe5e3}
+.diffband table{color:#fff}.diffband th{color:#bcd9d6}.diffband td,.diffband th{border-color:#ffffff2a}
+.diffband .track .u,.diffband .track .o{background:#ffffff1a;color:#fff}.diffband .track .s{background:#fff;color:var(--hero)}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}label.sl{grid-template-columns:minmax(0,7em) minmax(0,1fr) 4em}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="in">
+<h1>Every model is four choices, then a loop</h1>
+<p class="why"><b>Data</b> to learn from, a <b>model</b> that guesses, a <b>loss</b> that scores the guess, an <b>algorithm</b> that improves it. Press Step and watch one loop turn: the line is the model, the red gaps are what the loss measures.</p>
+<div class="hgrid">
+ <div>
+  <svg class="ch" id="heroSvg" data-h="330" role="img" aria-label="Six bus days, minutes late against traffic, with a fitted line"></svg>
+  <label class="sl">Learning rate<input type="range" id="hLr" min="0.005" max="0.14" step="0.005" value="0.03"><output id="hLrO">0.03</output></label>
+  <div class="row"><button id="hStep">Step</button><button id="hRun">Run</button><button id="hReset">Reset</button></div>
+  <p class="note" style="color:#bcd9d6">Six made-up bus days. Above a learning rate of about 0.125 this data diverges: try it.</p>
+ </div>
+ <div>
+  <ol class="loop" id="hLoop">
+   <li data-i="0"><b>1 · Predict</b><span id="hl0">ŷ = w·x + b for every day</span></li>
+   <li data-i="1"><b>2 · Measure the loss</b><span id="hl1">L = average ½(ŷ − y)²</span></li>
+   <li data-i="2"><b>3 · Compute the gradient</b><span id="hl2">∂L/∂w, ∂L/∂b</span></li>
+   <li data-i="3"><b>4 · Nudge the dials</b><span id="hl3">w ← w − lr·∂L/∂w</span></li>
+  </ol>
+  <svg class="ch" id="heroLoss" data-h="110" role="img" aria-label="Loss after each step"></svg>
+  <div class="ing">
+   <div><b>Data</b>traffic + minutes late</div>
+   <div><b>Model</b>ŷ = w·traffic + b</div>
+   <div><b>Loss</b>½(ŷ − y)², averaged</div>
+   <div><b>Algorithm</b>gradient descent</div>
+  </div>
+ </div>
+</div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#big">Big picture</a><a href="#model">Model</a><a href="#loss">Loss</a><a href="#gd">Gradient descent</a><a href="#params">Parameters</a><a href="#split">Train/val/test</a><a href="#fit">Overfitting</a><a href="#kfold">K-fold</a><a href="#param">Parametric</a><a href="#knn">kNN</a><a href="#kmeans">k-means</a><a href="#kde">KDE</a><a href="#curse">Dimensions</a><a href="#bias">Inductive bias</a><a href="#linreg">Linear regression</a><a href="#cls">Classification</a><a href="#torch">PyTorch</a><a href="#exam">Practice exam</a><a href="#traps">Traps</a><a href="#differ">How things differ</a>
+</nav>
+
+<main>
+<p class="band note" style="border-top:0;padding-block:14px 0">Covers the course overview, L01 (ML basics), L02 (linear networks), follow-up questions and the Q1–Q24 practice exam. Not yet covered: 02b (entropy, KL, temperature) and L03–L10. Every worked number was re-checked; numbers marked made-up are teaching numbers, not course facts.</p>
+
+<!-- 1 -->
+<section class="band" id="big" style="border-top:0"><div class="in">
+<h2>AI contains ML contains deep learning</h2>
+<p class="why"><b>Why it matters:</b> every later topic is one of the four ingredients. Name the ingredient and most questions answer themselves.</p>
+<div class="two">
+<div>
+<svg viewBox="0 0 520 300" style="width:100%;max-width:560px" role="img" aria-label="Nested regions: AI contains machine learning contains deep learning">
+ <rect x="2" y="2" width="516" height="296" rx="22" fill="var(--card)" stroke="var(--rule)"/>
+ <rect x="150" y="56" width="354" height="228" rx="20" fill="var(--tealbg)"/>
+ <rect x="300" y="116" width="190" height="154" rx="18" fill="var(--teal)"/>
+ <text x="20" y="34" class="lab" style="font-size:17px">AI</text>
+ <text x="20" y="58">rules written by people</text>
+ <text x="20" y="110" class="lab">A* route search</text>
+ <text x="20" y="130">AI, not ML</text>
+ <text x="166" y="84" class="lab" style="font-size:17px;fill:var(--teal)">Machine learning</text>
+ <text x="166" y="106">learns from data</text>
+ <text x="166" y="170" class="lab">Decision tree</text>
+ <text x="166" y="190">on loan records</text>
+ <text x="316" y="146" style="font-size:17px;font-weight:700;fill:#fff">Deep learning</text>
+ <text x="316" y="168" style="fill:#d6ecea">many-layer network</text>
+ <text x="316" y="222" style="fill:#fff;font-weight:600">Speech transcription</text>
+</svg>
+<h3>The four ingredients</h3>
+<table class="stack"><thead><tr><th>Ingredient</th><th>Question</th><th>Late-bus example</th><th>Other choices</th></tr></thead><tbody>
+<tr><td><b>Data</b></td><td>What do I learn from?</td><td>inputs AND actual minutes late</td><td>weather, time, weekday</td></tr>
+<tr><td><b>Model</b></td><td>How do I guess?</td><td>ŷ = w1·rain + w2·traffic + b</td><td>polynomial, kNN, network</td></tr>
+<tr><td><b>Loss</b></td><td>How wrong am I?</td><td>(ŷ − y)²</td><td>absolute error</td></tr>
+<tr><td><b>Algorithm</b></td><td>How do I improve?</td><td>gradient descent</td><td>SGD, Adam, exact formula</td></tr>
+</tbody></table>
+<ul>
+<li>Data is both the inputs and the answer.</li>
+<li>A weight is a dial <i>inside</i> the model, not the model.</li>
+<li>The learning rate is a setting of the algorithm, not a fifth ingredient.</li>
+</ul>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Where does the right answer come from?</h3>
+<p>That one question sorts every type of learning. Regression predicts a number, classification a category. "Recorded" includes measured values, not only labels typed by people.</p>
+<table class="stack"><thead><tr><th>Type</th><th>Source of the answer</th><th>Example</th></tr></thead><tbody>
+<tr><td>Supervised</td><td>recorded with every example</td><td>electricity use from past days</td></tr>
+<tr><td>Semi-supervised</td><td>only some examples labeled</td><td>200 labeled + 50,000 unlabeled X-rays</td></tr>
+<tr><td>Self-supervised</td><td>a hidden piece of the data itself</td><td>restore color to a photo</td></tr>
+<tr><td>Unsupervised</td><td>none: find structure</td><td>k-means groups</td></tr>
+<tr><td>Reinforcement</td><td>a score after acting</td><td>robot: distance before falling</td></tr>
+</tbody></table>
+<div class="quiz" id="qTypes"></div>
+<div class="diff"><h4>Don't mix up: type, model, algorithm</h4><p>Photo coloring is three separate things: <b>type</b> self-supervised, <b>model</b> a CNN, <b>algorithm</b> gradient descent. Gradient descent is never a type of learning; it shows up in all of them.</p></div>
+</div>
+</div>
+</div></section>
+
+<!-- 2 -->
+<section class="band" id="model"><div class="in">
+<h2>A model is a weighted sum with dials</h2>
+<p class="why"><b>Why it matters:</b> inputs are measured, parameters are learned. Every input gets its own weight.</p>
+<div class="two">
+<div>
+<code class="eq">one input:    ŷ = w × x + b
+many inputs:  ŷ = w1×x1 + w2×x2 + … + b</code>
+<p><span class="pill pi">x</span> inputs (measured) · <span class="pill pp">w</span> weights · <span class="pill pp">b</span> bias, the starting amount · ŷ the guess. Writing the same w twice forces two inputs to matter equally.</p>
+<h3>Steps to build one</h3>
+<ol><li>Choose what to predict</li><li>Choose inputs that could influence it</li><li>Turn categories into one-hot columns</li><li>Pick the model shape, loss, algorithm and hyperparameters</li><li>Train, compare on validation, test once</li></ol>
+<h3>Does the bus number belong?</h3>
+<p>Only if it influences lateness. If bus 40 runs through downtown and is often late, include it, one-hot. If it is only a name, leave it out.</p>
+</div>
+<div class="w">
+<h3 style="margin-top:0">House price, in $1000s</h3>
+<label class="sl">Size (1000 sq ft)<input type="range" id="pSize" min="0.5" max="4" step="0.1" value="1.5"><output id="pSizeO">1.5</output></label>
+<label class="sl">Age (years)<input type="range" id="pAge" min="0" max="60" step="1" value="10"><output id="pAgeO">10</output></label>
+<div class="eq" id="pEq"></div>
+<p class="big" id="pOut">$235,000</p>
+<p>150: each extra 1000 sq ft adds $150,000. −1: each extra year takes off $1,000. Size and age are <span class="pill pi">inputs</span>; 150, −1 and 20 are <span class="pill pp">parameters</span>.</p>
+<h3>One-hot: a bus number is a name, not an amount</h3>
+<div class="row" id="ohBtns"><button data-b="7">Bus 7</button><button data-b="20" class="on">Bus 20</button><button data-b="40">Bus 40</button></div>
+<div class="two" style="gap:16px">
+ <div class="diff" style="margin:0"><h4 class="bad">As a number</h4><p id="ohNum"></p></div>
+ <div class="diff" style="margin:0"><h4 class="good">One-hot</h4><p id="ohHot"></p></div>
+</div>
+<p class="note">Same for labels: cat (1,0,0), chicken (0,1,0), dog (0,0,1).</p>
+</div>
+</div>
+<div class="two" style="margin-top:10px">
+<div>
+<h3>Models you will meet</h3>
+<table><thead><tr><th>Model</th><th>How it guesses</th><th>Parametric</th></tr></thead><tbody>
+<tr><td>Linear regression</td><td>weighted sum</td><td>yes</td></tr>
+<tr><td>Polynomial</td><td>weighted sum of x, x², x³</td><td>yes</td></tr>
+<tr><td>Logistic regression</td><td>weighted sum → probability</td><td>yes</td></tr>
+<tr><td>Softmax classifier</td><td>score per class → probabilities</td><td>yes</td></tr>
+<tr><td>Neural network</td><td>layers of sums with bends between</td><td>yes</td></tr>
+<tr><td>CNN <span class="tag">preview</span></td><td>small filters slid over an image</td><td>yes</td></tr>
+<tr><td>RNN <span class="tag">preview</span></td><td>reads a sequence step by step</td><td>yes</td></tr>
+<tr><td>Transformer <span class="tag">preview</span></td><td>every word looks at every other</td><td>yes</td></tr>
+<tr><td>Diffusion <span class="tag">preview</span></td><td>removes noise step by step</td><td>yes</td></tr>
+<tr><td>kNN</td><td>looks up similar examples</td><td><b class="bad">no</b></td></tr>
+<tr><td>KDE</td><td>averages bumps on the data</td><td><b class="bad">no</b></td></tr>
+</tbody></table>
+<p class="note">Outside the lectures: decision trees, random forests, support vector machines.</p>
+</div>
+<div>
+<h3>Algorithms you will meet</h3>
+<table><thead><tr><th>Algorithm</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Gradient descent</td><td>all data per step</td></tr>
+<tr><td>Stochastic gradient descent</td><td>one example per step</td></tr>
+<tr><td>Minibatch SGD</td><td>a small batch per step (the usual choice)</td></tr>
+<tr><td>Momentum</td><td>keeps speed from past steps</td></tr>
+<tr><td>Adam</td><td>momentum plus a step size per weight</td></tr>
+<tr><td>Normal equation</td><td>solves linear regression in one shot</td></tr>
+<tr><td>k-means</td><td>assign, move, repeat</td></tr>
+<tr><td>Backpropagation <span class="tag">preview</span></td><td><b>computes</b> gradients; SGD or Adam then use them</td></tr>
+</tbody></table>
+<p class="note">Outside the lectures: Newton's method, greedy tree splitting, expectation-maximization.</p>
+<div class="diff"><h4>Don't mix up</h4><p>kNN and KDE have almost no training: they store data. K-fold is an <b>evaluation</b> procedure, not a training algorithm.</p></div>
+</div>
+</div>
+</div></section>
+
+<!-- 3 -->
+<section class="band" id="loss"><div class="in">
+<h2>The loss is one number for how wrong you are</h2>
+<p class="why"><b>Why it matters:</b> the algorithm can only improve what the loss measures, and each loss prefers a different answer.</p>
+<div class="two">
+<div>
+<table class="stack"><thead><tr><th>Loss</th><th>Formula</th><th>Used for</th><th>Behaviour</th></tr></thead><tbody>
+<tr><td>Squared error</td><td>(ŷ − y)²</td><td>regression</td><td>big misses dominate; best constant guess is the <b>mean</b></td></tr>
+<tr><td>Absolute error</td><td>|ŷ − y|</td><td>regression</td><td>less bothered by outliers; best constant guess is the <b>median</b></td></tr>
+<tr><td>Cross-entropy</td><td>−ln(prob. of true class)</td><td>classification</td><td>punishes confident wrong answers</td></tr>
+</tbody></table>
+<p>Course version: <code>L = (1/n) Σ ½(ŷ − y)²</code>. The ½ cancels the 2 from differentiating. PyTorch <code>nn.MSELoss</code> has no ½, so it prints exactly twice the course value.</p>
+<div class="warn"><b>Watch the ½.</b> The one-weight example in gradient descent uses (wx − y)² with no ½, so its gradient has a 2. The by-hand house example and the code use the ½ version, so their gradient is just average(error × x). Check which loss a question uses.</div>
+<h3>Worked example</h3>
+<p>Data (1,2), (2,5), (3,4); model ŷ = 1.5x + 0.5. Guesses 2, 3.5, 5; misses 0, −1.5, 1.</p>
+<code class="eq">L = (½·0² + ½·1.5² + ½·1²)/3 = (0 + 1.125 + 0.5)/3 = 0.542</code>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Drag the outlier: mean moves, median doesn't</h3>
+<label class="sl">Last wait (min)<input type="range" id="oX" min="13" max="200" step="1" value="104"><output id="oXO">104</output></label>
+<svg class="ch" id="oSvg" data-h="120" role="img" aria-label="Five waiting times on a number line with mean and median"></svg>
+<div class="read"><div>Mean (squared error's pick)<b class="c" id="oMean">30</b></div><div>Median (absolute error's pick)<b class="t" id="oMed">12</b></div></div>
+<p>Share of the loss caused by the last wait, when you guess the mean:</p>
+<div class="bars" id="oBars"></div>
+<p class="note">Waits 10, 11, 12, 13 and 104 give mean 30, median 12. Squaring makes the one big miss own almost all of the loss, so squared error drags its answer toward it.</p>
+</div>
+</div>
+</div></section>
+
+<!-- 4 -->
+<section class="band" id="gd"><div class="in">
+<h2>Gradient descent walks downhill, one step size at a time</h2>
+<p class="why"><b>Why it matters:</b> most models have no formula for the best weights. The gradient says which way is downhill; the learning rate says how far to step.</p>
+<div class="two">
+<div>
+<p>The gradient is how fast the loss changes when you move a weight. <b>Negative</b> → the weight should go up. <b>Positive</b> → it should go down.</p>
+<h3>One weight, loss = (w·x − truth)²</h3>
+<code class="eq">1. guess    = w × x
+2. error    = guess − truth
+3. loss     = error²
+4. gradient = 2 × error × x
+5. new w    = old w − lr × gradient   ← only place lr appears</code>
+<p>The 2 comes from the square; error gives size and direction; x says how much w affects the guess.</p>
+<p><b>Example:</b> x = 3, truth = 30, w = 6 → guess 18, error −12, loss 144, gradient −72. The best w is 10. Check: at w = 6.01 the loss is 143.28, a change of −0.72 per 0.01.</p>
+<table><thead><tr><th class="n">lr</th><th class="n">new w</th><th class="n">new loss</th><th>verdict</th></tr></thead><tbody>
+<tr><td class="n">0.01</td><td class="n">6.72</td><td class="n">96.8</td><td>slow</td></tr>
+<tr><td class="n">0.05</td><td class="n">9.6</td><td class="n">1.44</td><td class="good">good</td></tr>
+<tr><td class="n">0.2</td><td class="n">20.4</td><td class="n">973</td><td class="bad">overshoots, worse than start</td></tr>
+</tbody></table>
+<p><b>Another:</b> w = 100, size 3, truth 600, gradient −1800 (best w is 200).</p>
+<table><thead><tr><th class="n">lr</th><th class="n">new w</th><th>behaviour</th></tr></thead><tbody>
+<tr><td class="n">0.01</td><td class="n">118</td><td>slow</td></tr>
+<tr><td class="n">0.05</td><td class="n">190</td><td class="good">good</td></tr>
+<tr><td class="n">0.1</td><td class="n">280</td><td>overshoots, still shrinking</td></tr>
+<tr><td class="n">0.2</td><td class="n">460</td><td class="bad">diverges</td></tr>
+</tbody></table>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Step it yourself: loss = (3w − 30)², start w = 6</h3>
+<label class="sl">Learning rate<input type="range" id="gLr" min="0.005" max="0.25" step="0.005" value="0.05"><output id="gLrO">0.05</output></label>
+<div class="row"><button data-lr="0.01">0.01</button><button data-lr="0.05">0.05</button><button data-lr="0.2">0.2</button><button id="gStep">Step</button><button id="gReset">Reset</button></div>
+<svg class="ch" id="gSvg" data-h="260" role="img" aria-label="Loss curve with the path of gradient steps"></svg>
+<div class="read"><div>w<b id="gW">6</b></div><div>gradient<b id="gG">−72</b></div><div>loss<b id="gL">144</b></div><div>multiplier 1 − 18·lr<b id="gM">0.1</b></div></div>
+<p class="note" id="gNote"></p>
+</div>
+</div>
+<div class="two" style="margin-top:12px">
+<div>
+<h3>The stability rule</h3>
+<p>For the bowl L = ½w², the slope is w, so new w = (1 − lr)·w. It converges only if the multiplier is between −1 and 1: 0 &lt; lr &lt; 2. At lr = 2.5: 2 → −3 → 4.5 → −6.75.</p>
+<p>For L = 2w² the slope is 4w, the multiplier is (1 − 4·lr), so 0 &lt; lr &lt; 0.5. <b>The limit depends on how steep the bowl is.</b> In the demo above the multiplier on the distance to 10 is 1 − 18·lr, so it converges only for lr &lt; 1/9 ≈ 0.11.</p>
+<h3>Diagnosing from the loss curve</h3>
+<ul>
+<li>Loss grows by about the same factor each step (4, 7.9, 16.3, NaN) → <b>diverging</b> → lower lr. More epochs makes it worse.</li>
+<li>Loss barely moves → lr may be too small.</li>
+<li>Bouncing late in training → decay lr.</li>
+<li>Very slow with inputs on different scales → <b>standardize</b> (subtract the mean, divide by the spread). The bowl goes from a long narrow valley to round.</li>
+</ul>
+</div>
+<div>
+<h3>Full, stochastic, minibatch</h3>
+<table><thead><tr><th>Version</th><th>Data per step</th><th>Trade-off</th></tr></thead><tbody>
+<tr><td>Full gradient descent</td><td>all</td><td>exact, slow per step</td></tr>
+<tr><td>SGD</td><td>1</td><td>fast, very noisy</td></tr>
+<tr><td>Minibatch SGD</td><td>B examples</td><td>the usual middle ground</td></tr>
+</tbody></table>
+<p>Minibatch gradients are right on average (unbiased) but noisy. Noise ∝ 1/√B: batch 64 → 256 halves it.</p>
+<label class="sl">Batch size B<input type="range" id="bB" min="0" max="10" step="1" value="6"><output id="bBO">64</output></label>
+<div class="bars"><div class="bar"><span>Noise vs B = 1</span><i id="bNoise"></i><em id="bNoiseO">0.125</em></div></div>
+<div class="row" style="font-size:15px">Examples <input type="number" id="eN" value="1000" min="1"> Epochs <input type="number" id="eE" value="5" min="1"></div>
+<p id="eOut" style="font-size:17px"></p>
+<p class="note">Epoch = one pass through the data. 1000 examples with B = 64 is 16 updates per epoch (the last batch is partial); 5 epochs is 80.</p>
+</div>
+</div>
+<h3>By hand: house example, course ½ loss</h3>
+<p>Data: size 1, 2, 3, 4 → price 2, 4, 6, 8. Start w = 0, b = 0, lr = 0.1, batch 2. Slope gradient = average(size × error). Base gradient = average(error).</p>
+<table class="stack"><thead><tr><th>Batch</th><th>Errors</th><th>Gradients (w, b)</th><th>New w, b</th></tr></thead><tbody>
+<tr><td>sizes 1, 3</td><td>−2, −6</td><td>−10, −4</td><td>1.0, 0.4</td></tr>
+<tr><td>sizes 2, 4</td><td>−1.6, −3.6</td><td>−8.8, −2.6</td><td>1.88, 0.66</td></tr>
+</tbody></table>
+</div></section>
+
+<!-- 5 -->
+<section class="band" id="params"><div class="in">
+<h2>Parameters are learned, hyperparameters are chosen</h2>
+<p class="why"><b>Why it matters:</b> they are set by different processes on different data. Parameters come from training data; hyperparameters are picked on validation data. Inputs are neither: they are measured.</p>
+<div class="two">
+<div>
+<table><thead><tr><th>Method</th><th>Parameters (learned)</th><th>Hyperparameters (chosen)</th></tr></thead><tbody>
+<tr><td>Linear regression + SGD</td><td>w, b</td><td>lr, batch size, epochs</td></tr>
+<tr><td>Ridge</td><td>w, b</td><td>λ</td></tr>
+<tr><td>Polynomial</td><td>coefficients</td><td>degree</td></tr>
+<tr><td>Softmax classifier</td><td>d×q weights + q biases</td><td>lr, batch size, epochs</td></tr>
+<tr><td>Neural network</td><td>all weights and biases</td><td>layers, neurons, lr, batch, epochs</td></tr>
+<tr><td>CNN</td><td>filter values</td><td>filter size, number of filters</td></tr>
+<tr><td>kNN</td><td><i>none</i></td><td>k, distance measure</td></tr>
+<tr><td>k-means</td><td>center positions</td><td>K</td></tr>
+<tr><td>KDE</td><td><i>none</i></td><td>h</td></tr>
+</tbody></table>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Sort it: who sets this number?</h3>
+<div class="quiz" id="qParams"></div>
+</div>
+</div>
+</div></section>
+
+<!-- 6 -->
+<section class="band" id="split"><div class="in">
+<h2>Test once, on data that made no choices</h2>
+<p class="why"><b>Why it matters:</b> any score you used to pick something is flattering. Only data that took part in no choice gives an honest number.</p>
+<div class="two">
+<div>
+<div class="grid-k" style="grid-template-columns:70fr 15fr 15fr"><span class="cl">Training 700</span><span class="cn" style="background:var(--tealbg);color:var(--ink)">Val 150</span><span class="cc">Test 150</span></div>
+<table class="stack"><thead><tr><th>Set</th><th>Like</th><th>Used for</th><th>How often</th></tr></thead><tbody>
+<tr><td><b>Training</b></td><td>homework</td><td>learn parameters</td><td>every step</td></tr>
+<tr><td><b>Validation</b></td><td>practice exam</td><td>choose hyperparameters</td><td>many times</td></tr>
+<tr><td><b>Test</b></td><td>real exam</td><td>final honest score</td><td><b class="bad">once</b></td></tr>
+</tbody></table>
+<ul>
+<li>Scoring on training data rewards memorizing.</li>
+<li>The best of many settings includes luck, so its validation score is optimistic. The test set took part in no choice.</li>
+<li>If you change the model after seeing the test score, the test set has become a validation set.</li>
+<li>Mistake: picking the best of 30 learning rates by <b>test</b> accuracy (91%) → real performance will probably be lower.</li>
+</ul>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Why the winner looks better than it is</h3>
+<p>Thirty settings, all truly about 86–88% accurate. Each is scored on 150 validation examples, which adds luck. Pick the best, then score it on fresh data.</p>
+<div class="row"><button id="wcRun">Try 30 settings</button></div>
+<svg class="ch" id="wcSvg" data-h="150" role="img" aria-label="Thirty validation scores with the best one highlighted"></svg>
+<div class="read"><div>Best validation score<b class="c" id="wcBest">–</b></div><div>Its true accuracy<b class="t" id="wcTest">–</b></div><div>Average gap so far<b id="wcGap">–</b></div></div>
+<p class="note">Simulated scores, not course data.</p>
+</div>
+</div>
+</div></section>
+
+<!-- 7 -->
+<section class="band" id="fit"><div class="in">
+<h2>Overfitting: great on training data, bad on new data</h2>
+<p class="why"><b>Why it matters:</b> the goal is low error on new data. Underfit = both errors high. Overfit = training error low, validation error much higher.</p>
+<div class="two">
+<div class="w">
+<h3 style="margin-top:0">Raise the degree, watch validation error</h3>
+<label class="sl">Degree<input type="range" id="fD" min="0" max="9" step="1" value="3"><output id="fDO">3</output></label>
+<label class="sl">Ridge λ<input type="range" id="fL" min="-1" max="9" step="1" value="-1"><output id="fLO">0</output></label>
+<svg class="ch" id="fSvg" data-h="250" role="img" aria-label="Polynomial fitted to training points, with validation points"></svg>
+<div class="read"><div>Train error<b class="t" id="fTr">–</b></div><div>Validation error<b class="c" id="fVa">–</b></div><div>Largest weight<b id="fW">–</b></div><div>Diagnosis<b id="fDx">–</b></div></div>
+<svg class="ch" id="fU" data-h="150" role="img" aria-label="Training and validation error for every degree"></svg>
+<p class="note">Filled dots train the curve; open dots are validation. Made-up data. At degree 9 try λ = 1e-4: the weights shrink and validation error drops.</p>
+</div>
+<div>
+<p>"Degree" = how bendy a polynomial may be. The lecture's table:</p>
+<table class="stack"><thead><tr><th class="n">Degree</th><th class="n">Train error</th><th class="n">Val error</th><th class="n">Largest weight</th><th>Diagnosis</th></tr></thead><tbody>
+<tr><td class="n">1</td><td class="n">9.8</td><td class="n">10.4</td><td class="n">2</td><td>underfit (bad at both)</td></tr>
+<tr><td class="n">3</td><td class="n">3.1</td><td class="n">3.6</td><td class="n">9</td><td class="good">best</td></tr>
+<tr><td class="n">8</td><td class="n">1.4</td><td class="n">5.9</td><td class="n">800</td><td class="bad">overfit</td></tr>
+<tr><td class="n">15</td><td class="n">0.0</td><td class="n">21.0</td><td class="n">90,000</td><td class="bad">memorized</td></tr>
+</tbody></table>
+<h3>Fixes for overfitting</h3>
+<table><tbody>
+<tr><td>More training data</td><td class="good">yes</td></tr>
+<tr><td>Simpler model or weight penalty</td><td class="good">yes</td></tr>
+<tr><td>Fitting training points more precisely</td><td class="bad">no</td></tr>
+<tr><td>More test data</td><td class="bad">no, only measures better</td></tr>
+<tr><td>Higher degree</td><td class="bad">no</td></tr>
+</tbody></table>
+<p>In the lesson's real experiment, degree-9 weights blew up to 66,358, and a tiny ridge penalty (λ = 0.0001) brought test error to 0.282.</p>
+<h3>Ridge: a tug of war on each weight</h3>
+<p><code>loss = data error + λ·w²</code>. The data pulls w to fit; the penalty pulls it to 0. For (3w − 30)² + λw², set the slope to zero: 18w − 180 + 2λw = 0, so <b>w = 180 / (18 + 2λ)</b>.</p>
+<label class="sl">λ<input type="range" id="rL" min="0" max="200" step="1" value="6"><output id="rLO">6</output></label>
+<div class="read"><div>w<b class="t" id="rW">6</b></div><div>prediction 3w (truth 30)<b id="rP">18</b></div></div>
+<p class="note">Course table: λ 0 → w 10 (pred 30); λ 6 → w 6 (18); λ 81 → w 1 (3); huge λ → w ≈ 0, ignores the data (underfits).</p>
+</div>
+</div>
+</div></section>
+
+<!-- 8 -->
+<section class="band" id="kfold"><div class="in">
+<h2>K-fold: every part takes a turn as the checker</h2>
+<p class="why"><b>Why it matters:</b> one validation pile can be lucky. K-fold averages over K different piles, so the comparison between settings is steadier.</p>
+<div class="two">
+<div class="w">
+<div class="row" style="font-size:15px">Examples <input type="number" id="kN" value="20" min="4" max="60"> Settings to compare <input type="number" id="kS" value="3" min="1" max="20"></div>
+<label class="sl">Folds K<input type="range" id="kK" min="2" max="20" step="1" value="5"><output id="kKO">5</output></label>
+<div class="row"><button id="kPlain" class="on">Plain</button><button id="kTime">Time-ordered</button><button id="kLoo">Leave-one-out</button></div>
+<div id="kGrid"></div>
+<p class="note"><span class="pill pi">L</span> learn on this fold · <span class="pill pp" style="background:var(--coral);color:#fff">C</span> check on this fold · grey = not used yet (time-ordered)</p>
+<p id="kOut" style="font-size:17px"></p>
+</div>
+<div>
+<ul>
+<li>Number of rounds = number of folds.</li>
+<li>Each round starts from a <b>fresh</b> model.</li>
+<li>Each example is checked exactly once.</li>
+<li>20 houses, 5 folds: 5 rounds, each learns from 16, checks on 4.</li>
+</ul>
+<h3>Average the rounds; no single round wins</h3>
+<table class="stack"><thead><tr><th></th><th class="n">Rd 1</th><th class="n">Rd 2</th><th class="n">Rd 3</th><th class="n">Rd 4</th><th class="n">Average</th></tr></thead><tbody>
+<tr><td>k = 1</td><td class="n">70</td><td class="n">74</td><td class="n">68</td><td class="n">72</td><td class="n">71</td></tr>
+<tr><td>k = 5</td><td class="n">82</td><td class="n">85</td><td class="n">80</td><td class="n">81</td><td class="n good">82 best</td></tr>
+<tr><td>k = 15</td><td class="n">75</td><td class="n">73</td><td class="n">78</td><td class="n">74</td><td class="n">75</td></tr>
+</tbody></table>
+<p class="note">Made-up accuracies.</p>
+<p>Then: discard the round models → retrain with the best setting on all the training data → test once.</p>
+<p><b>Counting fits:</b> settings × folds + 1 final. 3 models, 6 folds, 120 records: 19 fits, each learning from 100. Leave-one-out: 3 × 120 + 1 = 361.</p>
+</div>
+</div>
+<div class="two">
+<div>
+<h3>kNN vs models with weights</h3>
+<table class="stack"><thead><tr><th></th><th>kNN</th><th>Linear / network</th></tr></thead><tbody>
+<tr><td>Learning on L folds</td><td>store the examples</td><td>train fresh weights</td></tr>
+<tr><td>Checking on C fold</td><td>neighbours from L folds only</td><td>predict with weights</td></tr>
+<tr><td>Setting compared</td><td>k</td><td>degree, λ, lr</td></tr>
+<tr><td>Final</td><td>all training data as neighbours</td><td>retrain on all</td></tr>
+</tbody></table>
+<p class="note">k-means has no right answers, so this scoring doesn't directly apply.</p>
+</div>
+<div>
+<h3>Variations</h3>
+<ul>
+<li><b>Shuffle first:</b> sorted data gives unrepresentative folds.</li>
+<li><b>Mix items between folds</b> (AB, then AC)? Plain K-fold doesn't. To reduce grouping luck, reshuffle and repeat (repeated K-fold). Trying every group of p held out is leave-p-out.</li>
+<li><b>Leave-one-out:</b> folds = examples; slow on big data.</li>
+<li><b>Stratified</b> <span class="tag">beyond lectures</span> same class mix per fold, e.g. rare spam.</li>
+<li><b>Group</b> <span class="tag">beyond lectures</span> one patient's scans stay in one fold.</li>
+<li><b>Time-ordered</b> <span class="tag">beyond lectures</span> train on the past, check on the future.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<!-- 9 -->
+<section class="band" id="param"><div class="in">
+<h2>Parametric models keep a fixed set of numbers; nonparametric ones keep the data</h2>
+<p class="why"><b>The test:</b> with more data, does the model have more numbers to remember?</p>
+<div class="two">
+<div>
+<table><thead><tr><th></th><th>Parametric</th><th>Nonparametric</th></tr></thead><tbody>
+<tr><td>Stores</td><td>fixed count of parameters</td><td>the data itself</td></tr>
+<tr><td>Examples</td><td>linear, logistic, polynomial, network</td><td>kNN, KDE</td></tr>
+<tr><td>Assumes a shape</td><td>yes</td><td>very little</td></tr>
+<tr><td>Prediction</td><td>fast</td><td>slows with more data</td></tr>
+<tr><td>Risk</td><td>wrong shape</td><td>many features</td></tr>
+</tbody></table>
+<ul>
+<li>Nonparametric still has hyperparameters (k, h).</li>
+<li>A 2-billion-weight network is parametric: the count doesn't grow with data.</li>
+</ul>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Extrapolation: heights for ages 2–10, asked about older</h3>
+<label class="sl">Ask about age<input type="range" id="xA" min="1" max="18" step="0.5" value="16"><output id="xAO">16</output></label>
+<svg class="ch" id="xSvg" data-h="240" role="img" aria-label="Height data for ages 2 to 10 with a line and a 3-nearest-neighbour prediction"></svg>
+<div class="read"><div>Line (keeps rising, may overshoot)<b class="t" id="xLin">–</b></div><div>3-NN (averages the three oldest, stays flat)<b class="c" id="xKnn">–</b></div></div>
+<p class="note">Made-up heights in cm. The line stores 2 numbers whatever the data size; 3-NN stores all 9 examples and would store more with more data.</p>
+</div>
+</div>
+</div></section>
+
+<!-- 10 -->
+<section class="band" id="knn"><div class="in">
+<h2>kNN answers "what happened on days like today?"</h2>
+<p class="why"><b>Why it matters:</b> no formula, no training. Store past days; for a new day, find the closest ones and combine their answers.</p>
+<div class="two">
+<div class="w">
+<p style="margin-top:0">Tap the chart to move ★ today. Numbers are minutes late.</p>
+<svg class="ch" id="nSvg" data-h="300" role="img" aria-label="Past bus days by traffic and rain, with today's point and its nearest neighbours"></svg>
+<label class="sl">k neighbours<input type="range" id="nK" min="1" max="6" step="1" value="3"><output id="nKO">3</output></label>
+<div class="read"><div>Prediction (average)<b class="t" id="nPred">13</b></div><div>Today (traffic, rain)<b id="nStar">(6, 4)</b></div></div>
+</div>
+<div>
+<code class="eq">new point → distance to every example
+          → keep k closest → combine
+distance = √((difference 1)² + (difference 2)²)</code>
+<p>Number to predict: <b>average</b>. Category: <b>vote</b>.</p>
+<table id="nTab"><thead><tr><th>Past day (traffic, rain)</th><th class="n">Minutes late</th><th class="n">Distance</th></tr></thead><tbody></tbody></table>
+<p>Course answer at (6, 4): k = 1 → 12; k = 3 → (12 + 17 + 10)/3 = 13.</p>
+<h3>About k</h3>
+<ul>
+<li>k ≥ 1 (k = 1 is allowed), at most the number of examples.</li>
+<li>Small k: jumpy, overfits. Huge k: ignores the input and predicts the overall average, underfits.</li>
+<li>Two classes: odd k avoids ties.</li>
+<li>Don't choose k on the stored data: k = 1 always scores 100%, since each point is its own nearest neighbour.</li>
+</ul>
+<div class="diff"><h4>Don't mix up</h4><p>k in kNN = neighbours. K in k-means = clusters. K in K-fold = folds.</p></div>
+</div>
+</div>
+</div></section>
+
+<!-- 11 -->
+<section class="band" id="kmeans"><div class="in">
+<h2>k-means finds groups nobody labelled</h2>
+<p class="why"><b>Why it matters:</b> it's the unsupervised one. No right answers, so it just alternates two moves until nothing changes.</p>
+<div class="two">
+<div class="w">
+<svg class="ch" id="mSvg" data-h="280" role="img" aria-label="Six calls being grouped into two clusters"></svg>
+<div class="row"><button id="mStep">Next move</button><button id="mReset">Reset</button></div>
+<p id="mStatus" style="font-size:17px;font-weight:600"></p>
+</div>
+<div>
+<code class="eq">pick K centers
+repeat:
+    assign each point to the nearest center
+    move each center to the average of its points
+until no point changes group</code>
+<p>Calls (1,1) (2,1) (0,4) (7,8) (9,8) (8,5), start centers (1,1) and (2,1):</p>
+<table class="stack"><thead><tr><th>Pass</th><th>Group 1</th><th>Group 2</th><th>New centers</th></tr></thead><tbody>
+<tr><td>1</td><td>(1,1), (0,4)</td><td>the other four</td><td>(0.5, 2.5), (6.5, 5.5)</td></tr>
+<tr><td>2</td><td>(1,1), (2,1), (0,4)</td><td>(7,8), (9,8), (8,5)</td><td>(1, 2), (8, 7)</td></tr>
+<tr><td>3</td><td>no change</td><td></td><td>stop</td></tr>
+</tbody></table>
+<div class="diff"><h4>kNN vs k-means</h4><p>kNN is supervised: it needs the minutes late and predicts them. k-means is unsupervised: no answers, it only groups. The center positions are its learned parameters; K is chosen.</p></div>
+</div>
+</div>
+</div></section>
+
+<!-- 12 -->
+<section class="band" id="kde"><div class="in">
+<h2>KDE turns a few observations into a smooth "how likely"</h2>
+<p class="why"><b>The question:</b> from waits of 5, 6, 8 and 13 minutes, how likely is each wait?</p>
+<div class="two">
+<div class="w">
+<div class="row"><button id="dWin">Window</button><button id="dSm" class="on">Smooth bumps</button></div>
+<label class="sl" id="dHL"><span id="dHT">Bump width h</span><input type="range" id="dH" min="0.2" max="5" step="0.1" value="1"><output id="dHO">1</output></label>
+<label class="sl">Look at x<input type="range" id="dX" min="0" max="18" step="0.1" value="7"><output id="dXO">7</output></label>
+<svg class="ch" id="dSvg" data-h="240" role="img" aria-label="Density curve over four waiting times"></svg>
+<div class="read"><div>Density at x<b class="t" id="dVal">0.134</b></div></div>
+<p class="note" id="dExp"></p>
+</div>
+<div>
+<h3 style="margin-top:0">Window version</h3>
+<p>density = count within x ± 2 ÷ (4 points × width 4). x = 6.5 → 0.1875; x = 10.9 → 0; x = 11.1 → 0.0625. Flaw: it jumps suddenly.</p>
+<h3>Smooth bumps</h3>
+<ol><li>Put a bump on every data point.</li><li>At x, average the bump heights.</li></ol>
+<p>Heights for h = 1: distance 0 → .399, 1 → .242, 2 → .054, 3 → .004, 4+ → ≈ 0. At x = 7: (.054 + .242 + .242 + 0)/4 = <b>0.134</b>.</p>
+<table><thead><tr><th>Width h</th><th>Result</th></tr></thead><tbody>
+<tr><td>too small</td><td class="bad">spikes, memorizes</td></tr>
+<tr><td>about right</td><td class="good">shows the shape</td></tr>
+<tr><td>too big</td><td class="bad">one blob, hides groups</td></tr>
+</tbody></table>
+<ul>
+<li>Choose h on held-out data. Choosing on the same points drives h to 0.</li>
+<li>New sample: pick a data point at random, add a small wiggle.</li>
+</ul>
+<div class="diff"><h4>kNN vs KDE</h4><p>kNN predicts an answer for an input. KDE describes how the data is spread; there is no y.</p></div>
+</div>
+</div>
+</div></section>
+
+<!-- 13 -->
+<section class="band" id="curse"><div class="in">
+<h2>Each feature multiplies the space your data must fill</h2>
+<p class="why"><b>The curse of dimensionality:</b> cut each feature into 5 ranges. One feature is 5 boxes, two is 25, three is 125, eight is 390,625.</p>
+<div class="two">
+<div class="w">
+<label class="sl">Features<input type="range" id="cD" min="1" max="10" step="1" value="8"><output id="cDO">8</output></label>
+<div class="read"><div>Boxes (5 per feature)<b id="cBox">390,625</b></div><div>2,000 examples fill at most<b class="c" id="cCov">0.51%</b></div></div>
+<div class="bars"><div class="bar"><span>Coverage</span><i class="c" id="cBar"></i><em id="cBarO"></em></div></div>
+</div>
+<div>
+<p>With 8 features, 2,000 examples fill at most about 0.5% of the boxes. Adding useless features makes "nearest" neighbours far away and dissimilar, so kNN and KDE suffer first.</p>
+<p><b>Fixes:</b> drop features, get more data, or assume a shape (a parametric model).</p>
+</div>
+</div>
+</div></section>
+
+<!-- 14 -->
+<section class="band" id="bias"><div class="in">
+<h2>Data alone can't decide: every learner needs an assumption</h2>
+<p class="why"><b>Inductive bias</b> = whatever makes a learner prefer one answer on unseen cases. It is not the b in wx + b.</p>
+<div class="two">
+<div class="w">
+<h3 style="margin-top:0">Three models, both points fit perfectly</h3>
+<p>Houses: size 1 → 2, size 3 → 6.</p>
+<label class="sl">Ask about size<input type="range" id="iX" min="0" max="10" step="0.5" value="2.5"><output id="iXO">2.5</output></label>
+<svg class="ch" id="iSvg" data-h="260" role="img" aria-label="Three different curves through the same two points"></svg>
+<div class="read"><div>y = 2x<b class="t" id="iA">5</b></div><div>y = x² − 2x + 3<b class="c" id="iB">4.25</b></div><div>1-nearest neighbour<b id="iC">6</b></div></div>
+<p class="note">Course values: at 2.5 → 5, 4.25, 6. At 10 → 20, 83, 6.</p>
+</div>
+<div>
+<h3 style="margin-top:0">Where it hides</h3>
+<ul><li>The features you pick</li><li>The model shape</li><li>The loss or penalty (λ prefers small weights)</li><li>The algorithm <span class="tag">beyond lectures</span> for w1 + w2 = 2, gradient descent from zero lands on (1, 1)</li></ul>
+<h3>Each model's assumption</h3>
+<table class="stack"><thead><tr><th>Model</th><th>Assumes</th><th>Breaks when</th></tr></thead><tbody>
+<tr><td>Linear</td><td>steady effect per input</td><td>curves, rings</td></tr>
+<tr><td>kNN</td><td>close inputs, close outputs</td><td>many useless features</td></tr>
+<tr><td>KDE</td><td>smooth likelihood</td><td>sharp cutoffs</td></tr>
+<tr><td>k-means</td><td>round groups</td><td>long or nested groups</td></tr>
+<tr><td>CNN</td><td>local patterns anywhere</td><td>position carries meaning</td></tr>
+<tr><td>RNN</td><td>order plus memory</td><td>very distant links</td></tr>
+<tr><td>Transformer</td><td>any word may relate to any</td><td>small data</td></tr>
+</tbody></table>
+</div>
+</div>
+<div class="two">
+<div>
+<h3>Strength of bias vs amount of data</h3>
+<table><thead><tr><th></th><th>Little data</th><th>Lots of data</th></tr></thead><tbody>
+<tr><td>Strong, right</td><td class="good">very good</td><td class="good">very good</td></tr>
+<tr><td>Strong, wrong</td><td class="bad">poor</td><td class="bad">still poor (underfits)</td></tr>
+<tr><td>Weak</td><td class="bad">overfits</td><td class="good">very good</td></tr>
+</tbody></table>
+<h3>No free lunch</h3>
+<p>Averaged over <i>all</i> possible problems, no learner beats another. Real problems aren't arbitrary, so matching your assumptions to the problem works.</p>
+</div>
+<div>
+<h3>So what do you do?</h3>
+<ol><li>Think about what you know.</li><li>Choose models whose assumptions match.</li><li>Compare on the validation set (or K-fold).</li><li>Test the winner once.</li><li>If bad, change the assumptions (use a fresh test set if possible).</li></ol>
+<h3>Occam's razor is a tiebreaker</h3>
+<p>If two models do about equally well, take the simpler. Line 9.8, degree 3 3.6, degree 8 3.5 → pick degree 3. Not "always pick the simplest".</p>
+</div>
+</div>
+</div></section>
+
+<!-- 15 -->
+<section class="band" id="linreg"><div class="in">
+<h2>Linear regression is a model; there are two ways to fit it</h2>
+<p class="why"><b>Model vs algorithm:</b> gradient descent and the normal equation both find the same weights for the same model.</p>
+<div class="two">
+<div class="w">
+<h3 style="margin-top:0">Drag a point up or down: the exact answer updates</h3>
+<svg class="ch" id="lSvg" data-h="260" role="img" aria-label="Four points with the least-squares line and residuals"></svg>
+<div class="eq" id="lEq"></div>
+<div class="read"><div>w<b class="t" id="lW">1.2</b></div><div>b<b class="t" id="lB">1.2</b></div><div>Sum of residuals<b id="lR">0</b></div><div>Course loss<b id="lC">0.1</b></div><div>nn.MSELoss<b class="c" id="lM">0.2</b></div></div>
+<p class="note">Starts at the course data (0,1), (1,3), (2,3), (3,5). Residuals always sum to 0 when there is a b.</p>
+</div>
+<div>
+<h3 style="margin-top:0">Matrix form</h3>
+<p>X has n rows (examples) and d columns (features); w is (d,); Xw + b is (n,). A column of 1s lets b be treated as a weight. "Linear in the weights", so features like x² are allowed.</p>
+<code class="eq">w = (XᵀX)⁻¹ Xᵀy
+
+one input:  [Σx²  Σx] [w]   [Σxy]
+            [Σx   n ] [b] = [Σy ]</code>
+<p>(0,1), (1,3), (2,3), (3,5): 14w + 6b = 24, 6w + 4b = 12 → w = 1.2, b = 1.2. Course loss 0.1, nn.MSELoss 0.2.<br>(−1,0), (0,1), (1,4): w = 2, b = 5/3, residuals sum to 0.</p>
+<table><thead><tr><th></th><th>Exact formula</th><th>Gradient descent</th></tr></thead><tbody>
+<tr><td>Steps</td><td>one</td><td>many</td></tr>
+<tr><td>Learning rate</td><td>none</td><td>needed</td></tr>
+<tr><td>Small problem</td><td class="good">ideal</td><td>works</td></tr>
+<tr><td>5 million features</td><td class="bad">25 trillion entries (~200 TB)</td><td class="good">fine</td></tr>
+<tr><td>Neural networks</td><td class="bad">no</td><td class="good">yes</td></tr>
+</tbody></table>
+<ul><li>Duplicate features (sq ft and sq m) → XᵀX has no inverse.</li><li>Ridge fixes it: (XᵀX + λI)⁻¹Xᵀy.</li><li>Libraries use lstsq, not a literal inverse.</li></ul>
+</div>
+</div>
+<div class="two">
+<div>
+<h3>Why squared error?</h3>
+<p>Assume y = line + Gaussian (bell-shaped) noise. Choose the weights that make the data most probable (maximum likelihood); the math becomes squared error. The noise width doesn't change which line wins.</p>
+<p>If the model also learns the variance v: <code>L = ½ ln v + (y − μ)²/(2v)</code>. With a miss of 3: v = 1 → 4.5, v = 9 → 1.599, v = 100 → 2.348. Best v = miss². Without the log term the model inflates v to erase all errors.</p>
+<h3>As a neuron</h3>
+<p>Inputs × weights + bias = one neuron with no nonlinearity. d inputs, q outputs → d×q + q parameters (784 → 10 is 7,850).</p>
+</div>
+<div class="w">
+<h3 style="margin-top:0">Learned variance: the log term stops the cheat</h3>
+<label class="sl">Miss y − μ<input type="range" id="vM" min="0.5" max="6" step="0.5" value="3"><output id="vMO">3</output></label>
+<svg class="ch" id="vSvg" data-h="220" role="img" aria-label="Loss against variance, with and without the log term"></svg>
+<p class="note">Solid: full loss, lowest at v = miss². Dashed: without ½ ln v, which keeps falling as v grows, so the model would claim huge uncertainty.</p>
+</div>
+</div>
+</div></section>
+
+<!-- 16 -->
+<section class="band" id="cls"><div class="in">
+<h2>Classification: scores become probabilities, then a loss</h2>
+<p class="why"><code>logits (raw scores) → softmax → probabilities → cross-entropy</code></p>
+<div class="two">
+<div class="w">
+<h3 style="margin-top:0">Softmax: exp each score, divide by the total</h3>
+<label class="sl">Logit cat<input type="range" id="s0" min="-5" max="5" step="0.1" value="2"><output id="s0O">2</output></label>
+<label class="sl">Logit chicken<input type="range" id="s1" min="-5" max="5" step="0.1" value="1"><output id="s1O">1</output></label>
+<label class="sl">Logit dog<input type="range" id="s2" min="-5" max="5" step="0.1" value="0"><output id="s2O">0</output></label>
+<label class="sl">Scale all by<input type="range" id="sS" min="0.2" max="5" step="0.1" value="1"><output id="sSO">1</output></label>
+<label class="sl">Add to all<input type="range" id="sC" min="0" max="1000" step="10" value="0"><output id="sCO">0</output></label>
+<div class="row" id="sTrue"><span style="font-size:15px">True class:</span><button data-t="0" class="on">cat</button><button data-t="1">chicken</button><button data-t="2">dog</button></div>
+<div class="bars" id="sBars"></div>
+<div class="read"><div>Cross-entropy −ln p(true)<b class="c" id="sCE">0.408</b></div><div>Naive exp (no max subtraction)<b id="sNaive">ok</b></div></div>
+<p class="note">Defaults give (2, 1, 0) → (0.665, 0.245, 0.090). "Add to all" changes nothing, unless you skip subtracting the max: past about 709, e^z overflows and the naive version returns NaN. "Scale" makes probabilities more extreme.</p>
+</div>
+<div>
+<ul>
+<li>Only gaps between logits matter: adding a constant changes nothing.</li>
+<li>Scaling up logits makes probabilities more extreme.</li>
+<li>e^1000 overflows to NaN → subtract the max first. (1000, 1000 + ln3, 1000 + ln6) → (0.1, 0.3, 0.6).</li>
+</ul>
+<h3>Cross-entropy punishes confident mistakes</h3>
+<p>−ln(probability of the true class). (0.2, 0.7, 0.1) with the 2nd class true → 0.357.</p>
+<table><thead><tr><th>p(true class)</th><th class="n">0.5</th><th class="n">0.1</th><th class="n">0.01</th></tr></thead><tbody><tr><td>Loss</td><td class="n">0.69</td><td class="n">2.30</td><td class="n">4.61</td></tr></tbody></table>
+<h3>Accuracy vs cross-entropy can disagree</h3>
+<p>Two classes, so "correct" means the true class got more than 0.5. Numbers are p(true class) per example.</p>
+<table class="stack"><thead><tr><th></th><th class="n">e1</th><th class="n">e2</th><th class="n">e3</th><th class="n">e4</th><th class="n">Accuracy</th><th class="n">CE</th></tr></thead><tbody>
+<tr><td>A</td><td class="n">.9</td><td class="n">.9</td><td class="n">.9</td><td class="n bad">.01</td><td class="n good">75%</td><td class="n">1.230</td></tr>
+<tr><td>B</td><td class="n">.6</td><td class="n">.6</td><td class="n">.4</td><td class="n">.4</td><td class="n">50%</td><td class="n good">0.714</td></tr>
+</tbody></table>
+<p>A wins accuracy; B wins cross-entropy, because A was confidently wrong once.</p>
+<h3>Linear limits</h3>
+<ul><li>One linear layer draws a straight boundary; it can't enclose a ring.</li><li>Stacked linear layers = one linear layer → you need a nonlinearity (L03).</li><li>The two-class version is logistic regression.</li></ul>
+</div>
+</div>
+</div></section>
+
+<!-- 17 -->
+<section class="band" id="torch"><div class="in">
+<h2>Code to write from memory</h2>
+<div class="two">
+<div>
+<div class="codehead"><h3 style="margin:0">Minibatch SGD</h3><button data-copy="c1">Copy</button></div>
+<pre id="c1">w = zeros(d); b = 0
+for epoch:
+    shuffle
+    for batch of B:
+        r      = Xb @ w + b − yb      # (B,)
+        grad_w = Xb.T @ r / B         # (d,)
+        grad_b = sum(r) / B
+        w = w − lr * grad_w
+        b = b − lr * grad_b</pre>
+<div class="codehead"><h3 style="margin:0">kNN with 4-fold</h3><button data-copy="c3">Copy</button></div>
+<pre id="c3">set aside a test set
+split the rest into 4 folds
+predict(train, x, k):
+    distances to all; take k closest; return average
+for k in [1, 5, 15]:
+    for each fold:
+        train = other folds
+        record |predict(train, x, k) − y| for x in fold
+    score[k] = average miss
+best = k with the lowest score
+report average miss on the test set, using all non-test data</pre>
+</div>
+<div>
+<div class="codehead"><h3 style="margin:0">Training and validation in PyTorch</h3><button data-copy="c2">Copy</button></div>
+<pre id="c2">for epoch in range(num_epochs):
+    model.train()
+    for x, y in train_loader:
+        opt.zero_grad()              # backward ADDS to .grad
+        loss = loss_fn(model(x), y)  # raw logits
+        loss.backward()              # compute gradients
+        opt.step()                   # update weights
+    model.eval()
+    with torch.no_grad():
+        for x, y in val_loader:
+            val_loss = loss_fn(model(x), y)   # no backward, no step</pre>
+<table><thead><tr><th>Bug</th><th>Effect</th></tr></thead><tbody>
+<tr><td>No zero_grad</td><td>gradients pile up</td></tr>
+<tr><td>softmax before CrossEntropyLoss</td><td>applied twice, weak learning</td></tr>
+<tr><td>backward/step on validation</td><td>trains on validation data</td></tr>
+<tr><td>No eval() / no_grad()</td><td>wrong layer modes, wasted gradients</td></tr>
+</tbody></table>
+</div>
+</div>
+</div></section>
+
+<!-- 18 -->
+<section class="band" id="exam"><div class="in">
+<h2>Practice exam: try each, then open the answer</h2>
+<div class="row"><button id="exAll">Open all answers</button></div>
+<div id="exList"></div>
+</div></section>
+
+<!-- 19 -->
+<section class="band" id="traps"><div class="in">
+<h2>Traps I ran into</h2>
+<div class="cards">
+<div class="diff"><p>"Traffic" is an <b>input</b>, not a parameter.</p></div>
+<div class="diff"><p>"Learning rate" is not one of the four ingredients; it's a setting of the algorithm.</p></div>
+<div class="diff"><p>"Gradient descent" is an algorithm, not a type of learning.</p></div>
+<div class="diff"><p>Give each input its own weight.</p></div>
+<div class="diff"><p>A bus number is a name, not an amount: one-hot it.</p></div>
+<div class="diff"><p>The learning rate appears only in the update step.</p></div>
+<div class="diff"><p>K-fold scores are averaged, not best-picked.</p></div>
+<div class="diff"><p>Compare on validation, never on test.</p></div>
+<div class="diff"><p>Linear regression is the model; gradient descent is an algorithm.</p></div>
+</div>
+</div></section>
+
+<!-- 20 -->
+<section class="band diffband" id="differ"><div class="in">
+<h2>How things differ, with a one-line test for each</h2>
+<p class="why">When two ideas look alike, ask the test question.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Looks alike</th><th>Difference</th><th>One-line test</th></tr></thead><tbody id="dfBody"></tbody></table></div>
+<h3>The one dial: every method trades underfitting against overfitting</h3>
+<p class="why">Choose it on validation data or K-fold, never on training data.</p>
+<div id="dials"></div>
+</div></section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
